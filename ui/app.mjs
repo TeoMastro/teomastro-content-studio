@@ -616,13 +616,25 @@ function update() {
     scroll.scrollLeft = x - 50;
 }
 function draw() {
-  const w = (canvas.width = Math.min(30000, track.clientWidth)),
-    h = (canvas.height = track.clientHeight);
+  // The canvas covers only the visible part of the track and stays pinned
+  // while it scrolls. A full-width canvas would pass the browser size limit
+  // at high zoom and be stretched to fit.
+  const view = $("scroll"),
+    left = view.scrollLeft,
+    span = view.clientWidth,
+    right = left + span,
+    ratio = devicePixelRatio || 1,
+    w = track.clientWidth,
+    h = track.clientHeight;
+  canvas.style.width = span + "px";
+  canvas.width = Math.round(span * ratio);
+  canvas.height = Math.round(h * ratio);
   const g = canvas.getContext("2d"),
     n = total();
+  g.setTransform(ratio, 0, 0, ratio, -left * ratio, 0);
   g.fillStyle = "#959dac";
   g.font = "11px Consolas, monospace";
-  for (let x = 0; x < w; x += 100) {
+  for (let x = Math.floor(left / 100) * 100; x < Math.min(w, right); x += 100) {
     g.fillText(fmt((n * x) / w).slice(0, n / w < 10 ? -1 : -4), x + 6, 16);
     g.fillRect(x, 18, 1, 6);
   }
@@ -633,19 +645,25 @@ function draw() {
   for (const [a, b] of current()) {
     const x = (offset * w) / n,
       width = ((b - a) * w) / n;
+    offset += b - a;
+    if (x + width < left || x > right) continue;
     g.fillStyle = "#253e3c";
     g.fillRect(x, 32, width - 1, h - 52);
     g.fillStyle = "#6bbaaa";
     g.fillRect(x, 32, width - 1, 3);
-    for (let i = 0; i < width; i += 3) {
-      const peak = wave[Math.floor((a + (i * n) / w) / 50)] || 0;
+    const first = Math.max(0, Math.floor((left - x) / 3) * 3);
+    for (let i = first; i < Math.min(width, right - x); i += 3) {
+      // Blend neighbouring peaks so close zoom does not show flat steps.
+      const at = (a + (i * n) / w) / 50,
+        k = Math.floor(at),
+        p = wave[k] || 0,
+        peak = p + ((wave[k + 1] ?? p) - p) * (at - k);
       const size = Math.max(1, Math.sqrt(peak / 32768) * (h - 60));
       g.fillStyle = "#91e5c7";
       g.fillRect(x + i, (h + 12 - size) / 2, 2, size);
     }
     g.fillStyle = "#101216";
     g.fillRect(x, 31, 2, h - 50);
-    offset += b - a;
   }
   if(markers) {
     for(const edge of cuts){
@@ -671,6 +689,8 @@ function draw() {
     }
 }
 new ResizeObserver(draw).observe(track);
+new ResizeObserver(draw).observe($("scroll"));
+$("scroll").onscroll = draw;
 const pos = (e) =>
   Math.round(
     Math.max(

@@ -24,7 +24,10 @@ fn cli(codex: bool) -> Res<PathBuf> {
     }
     Err(format!("Install {name} and restart Splice Desk."))
 }
-fn status(exe: &Path, codex: bool, dir: &Path) -> Res<String> {
+// API keys and provider overrides in the environment would move billing off
+// the subscription. Drop them for the child only, so the CLI falls back to its
+// own login, which `status` then verifies.
+fn assistant_cmd(exe: &Path, codex: bool) -> Command {
     let keys: &[&str] = if codex {
         &["OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL"]
     } else {
@@ -37,13 +40,14 @@ fn status(exe: &Path, codex: bool, dir: &Path) -> Res<String> {
             "CLAUDE_CODE_USE_FOUNDRY",
         ]
     };
-    if keys
-        .iter()
-        .any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty()))
-    {
-        return Ok("Billing override detected. Check your terminal environment.".into());
-    }
     let mut c = cmd(exe);
+    for k in keys {
+        c.env_remove(k);
+    }
+    c
+}
+fn status(exe: &Path, codex: bool, dir: &Path) -> Res<String> {
+    let mut c = assistant_cmd(exe, codex);
     c.current_dir(dir);
     if codex {
         c.args(["login", "status"]);
@@ -119,7 +123,7 @@ pub fn handle(action: &str, arg: Value) -> Res<Value> {
         include_str!("../skills/splice-dialogue/SKILL.md"),
         arg["context"]
     );
-    let mut c = cmd(exe);
+    let mut c = assistant_cmd(&exe, codex);
     c.current_dir(tmp.path());
     let file = tmp.path().join("schema.json");
     if codex {
