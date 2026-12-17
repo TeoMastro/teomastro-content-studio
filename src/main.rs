@@ -173,7 +173,11 @@ fn pick(kind: &str) -> Res<PathBuf> {
         .into());
     }
     let mut p = PathBuf::from(String::from_utf8_lossy(&s.stdout).trim());
-    if save && p.extension().and_then(|v| v.to_str()) != Some(ext) {
+    if save
+        && !p
+            .extension()
+            .is_some_and(|v| v.eq_ignore_ascii_case(ext))
+    {
         p.set_extension(ext);
         if p.exists() {
             return Err("Choose a new file name".into());
@@ -251,7 +255,7 @@ fn probe(p: &Path) -> Res<Value> {
                 "-v",
                 "error",
                 "-show_entries",
-                "format=duration:stream=codec_type,width,height,r_frame_rate,avg_frame_rate",
+                "format=duration:stream=codec_type,width,height,r_frame_rate,avg_frame_rate:stream_side_data=rotation",
                 "-of",
                 "json",
             ])
@@ -276,8 +280,22 @@ fn probe(p: &Path) -> Res<Value> {
     if !duration.is_finite() || duration < 0.001 {
         return Err("Invalid video duration".into());
     }
+    // FFmpeg and the preview turn frames by the display matrix. Report the
+    // size as shown, so a portrait recording is not scaled back to landscape.
+    let turned = v["side_data_list"].as_array().is_some_and(|list| {
+        list.iter().any(|d| {
+            d["rotation"]
+                .as_f64()
+                .is_some_and(|r| (r.round() as i64).rem_euclid(180) == 90)
+        })
+    });
+    let (width, height) = if turned {
+        (&v["height"], &v["width"])
+    } else {
+        (&v["width"], &v["height"])
+    };
     Ok(
-        json!({"rate":if v["r_frame_rate"]=="0/0"{&v["avg_frame_rate"]}else{&v["r_frame_rate"]},"duration":(duration*1000.).round() as u64,"name":p.file_name().unwrap().to_string_lossy(),"width":v["width"],"height":v["height"],"size":p.metadata().map_err(err)?.len()}),
+        json!({"rate":if v["r_frame_rate"]=="0/0"{&v["avg_frame_rate"]}else{&v["r_frame_rate"]},"duration":(duration*1000.).round() as u64,"name":p.file_name().unwrap().to_string_lossy(),"width":width,"height":height,"size":p.metadata().map_err(err)?.len()}),
     )
 }
 // A balanced decision tree keeps long ripple edits to one decoder and one
@@ -406,7 +424,19 @@ fn render_with(
             why
         }
     })?;
-    out.persist(dest).map_err(err)?;
+    // A destination that is open elsewhere cannot be replaced. Keep the
+    // finished render beside it instead of deleting hours of encoding.
+    if let Err(e) = out.persist(dest) {
+        let why = e.error.to_string();
+        return Err(match e.file.keep() {
+            Ok((_, kept)) => format!(
+                "Could not replace {}. The finished export was kept as {}. {why}",
+                dest.display(),
+                kept.display()
+            ),
+            Err(_) => why,
+        });
+    }
     Ok(())
 }
 fn speech(p: &Path, download: bool, language: &str) -> Res<Value> {

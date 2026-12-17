@@ -14,6 +14,7 @@ import {
   speechOnTimeline,
   supplement,
   pauseEdits,
+  carry,
 } from "../ui/edit.mjs";
 test("Greek greeting, pause and vowel survive the assistant pass", () => {
   const words = [
@@ -267,4 +268,51 @@ test("immediate Greek function-word stutters, emphasis and ASR loops", () => {
   assert.equal(cuts("πολύ πολύ ωραία").length, 0);
   assert.equal(cuts("στις στις στις στις στις στις").length, 0);
   assert.equal(cuts("και, και κάτι άλλο").length, 0);
+});
+test("manual edits carry untouched suggestions", () => {
+  const clips = [[0, 10000]],
+    pending = [
+      { start: 1000, end: 1500, reason: "Pause" },
+      { start: 4000, end: 4600, reason: "Filler", alternate: 5000 },
+      { start: 8000, end: 8200, reason: "Pause" },
+    ];
+  // A split changes no timing, so every suggestion stays as it was.
+  assert.deepEqual(
+    carry(replace(clips, 4300, 4300), pending, 4300, 4300, 0, 10000),
+    pending,
+  );
+  // A ripple delete drops what it touched and shifts what follows.
+  assert.deepEqual(
+    carry(replace(clips, 4500, 6000), pending, 4500, 6000, 0, 10000),
+    [pending[0], { start: 6500, end: 6700, reason: "Pause" }],
+  );
+  // A paste moves later suggestions, including the alternate take.
+  const pasted = carry(
+    replace(clips, 2000, 2000, [[0, 300]]),
+    pending,
+    2000,
+    2000,
+    300,
+    10000,
+  );
+  assert.deepEqual(pasted[1], {
+    start: 4300,
+    end: 4900,
+    reason: "Filler",
+    alternate: 5300,
+  });
+  assert.equal(pasted[2].start, 8300);
+  // The carried list is always one that apply accepts.
+  const cut = [
+    [0, 1000],
+    [3000, 10000],
+  ];
+  const mixed = [
+    { start: 1000, end: 1400, reason: "RESTORE" },
+    { start: 5000, end: 5200, reason: "Pause" },
+  ];
+  const after = replace(cut, 500, 1000, [[7000, 7100]]);
+  const kept = carry(after, mixed, 500, 1000, 100, 10000);
+  apply(after, kept, 10000);
+  assert.deepEqual(carry(cut, [], 0, 100, 0, 10000), []);
 });

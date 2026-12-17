@@ -543,6 +543,35 @@ export function supplement(local, remote, words, spans) {
   );
 }
 
+// Carry pending suggestions across a manual edit that replaced [a,b) on the
+// old timeline with `added` ms. Suggestions the edit touched are dropped and
+// later ones move with the ripple. Returns [] if the rest no longer fit.
+export function carry(clips, edits, a, b, added, duration) {
+  const delta = added - (b - a);
+  const rest = delta
+    ? edits
+        .filter((e) => e.end <= a || e.start >= b)
+        .map((e) =>
+          e.start >= b
+            ? {
+                ...e,
+                start: e.start + delta,
+                end: e.end + delta,
+                ...(e.alternate ? { alternate: e.alternate + delta } : {}),
+              }
+            : e,
+        )
+    : edits.filter((e) => a === b || e.end <= a || e.start >= b);
+  for (const list of [rest, rest.filter((e) => !e.reason.startsWith("RESTORE"))])
+    try {
+      apply(clips, list, duration);
+      return list;
+    } catch {
+      /* Try without restorations, then give up. */
+    }
+  return [];
+}
+
 // Insert only the original range at this join. Splits, pasted clips and
 // edits elsewhere on the track retain their existing source coordinates.
 export function restoreRange(clips,edge,size,fromEnd=false){

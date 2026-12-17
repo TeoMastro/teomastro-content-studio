@@ -250,3 +250,50 @@ fn nvenc_upload() {
     assert_eq!(info["height"], 2160);
     assert!(info["duration"].as_u64().unwrap().abs_diff(4335) < 70);
 }
+#[test]
+fn portrait_recording_keeps_its_shape() {
+    let dir = tempfile::tempdir().unwrap();
+    let flat = dir.path().join("flat.mp4");
+    let turned = dir.path().join("turned.mp4");
+    run(
+        cmd("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=480x270:rate=30:duration=2",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=445:duration=2",
+                "-c:v",
+                "libx264",
+                "-c:a",
+                "aac",
+            ])
+            .arg(&flat),
+        "",
+        30,
+    )
+    .unwrap();
+    run(
+        cmd("ffmpeg")
+            .args(["-v", "error", "-display_rotation", "90", "-i"])
+            .arg(&flat)
+            .args(["-c", "copy"])
+            .arg(&turned),
+        "",
+        30,
+    )
+    .unwrap();
+    let landscape = probe(&flat).unwrap();
+    assert_eq!((&landscape["width"], &landscape["height"]), (&json!(480), &json!(270)));
+    let portrait = probe(&turned).unwrap();
+    assert_eq!((&portrait["width"], &portrait["height"]), (&json!(270), &json!(480)));
+    let out = dir.path().join("out.mp4");
+    render(&[turned], &[[0, 1500]], &out).unwrap();
+    let made = probe(&out).unwrap();
+    assert_eq!((&made["width"], &made["height"]), (&json!(270), &json!(480)));
+}

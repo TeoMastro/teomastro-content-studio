@@ -11,6 +11,7 @@ import {
   supplement,
   opening,
   apply,
+  carry,
 } from "./edit.mjs";
 const $ = (id) => document.getElementById(id),
   initialVideo = $("video"),
@@ -48,7 +49,10 @@ let media,
   playing = false,
   stopAt = Infinity,
   anchor,
-  visibleWords = [];
+  visibleWords = [],
+  shelved = null;
+// Pending suggestions for each timeline state in this session's undo history.
+const snapshots = new WeakMap();
 const current = () => draft ?? clips,
   total = () => length(current());
 const sources = () => media?.sources ?? (media ? [media] : []);
@@ -250,13 +254,23 @@ $("language").value = localStorage.getItem("speechLanguage") || "el";
 $("language").onchange = () => {
   localStorage.setItem("speechLanguage", $("language").value);
   if (media && transcriptLanguage !== $("language").value) {
-    words = [];
+    // Keep the replaced transcript so switching straight back does not
+    // need another transcription of the same recording.
+    const earlier = shelved;
+    if (words.length) shelved = { media, language: transcriptLanguage, words };
+    const back =
+      earlier?.media === media && earlier.language === $("language").value;
+    words = back ? earlier.words : [];
     proposals = [];
-    transcriptLanguage = null;
+    transcriptLanguage = back ? earlier.language : null;
     revision++;
     refresh();
     autosave();
-    feedback("Language changed. Create first cut to transcribe again.");
+    feedback(
+      back
+        ? "Language changed. Restored the earlier transcript."
+        : "Language changed. Create first cut to transcribe again.",
+    );
   }
 };
 function autosave() {
@@ -861,6 +875,11 @@ function change(next, at = t, record = true) {
   pause();
   if (!media) return;
   if (!busy) feedback("");
+  if (next !== clips)
+    snapshots.set(
+      clips,
+      proposals.map((e) => ({ ...e })),
+    );
   if (record) {
     undo.push(clips);
     undo = undo.slice(-60);
@@ -868,12 +887,31 @@ function change(next, at = t, record = true) {
   }
   clips = next;
   sel = null;
+  // Undo and redo return to a state whose suggestions were set aside.
   proposals = [];
+  const kept = snapshots.get(next);
+  if (kept?.length)
+    try {
+      apply(next, kept, media.duration);
+      proposals = kept.map((e) => ({ ...e }));
+    } catch {
+      /* They no longer fit this timeline. */
+    }
   revision++;
   seek(at);
   refresh();
   autosave();
   notice("Timeline updated");
+}
+// A manual edit keeps the pending suggestions it did not touch.
+function edit(next, a, b, added, at) {
+  const rest = carry(next, proposals, a, b, added, media.duration);
+  change(next, at);
+  if (!rest.length) return;
+  proposals = rest;
+  autosave();
+  review();
+  draw();
 }
 on("undo", () => {
   if (undo.length) {
@@ -889,7 +927,7 @@ on("redo", () => {
 });
 on("split", () => {
   pause();
-  if (t && t < total()) change(replace(clips, t, t));
+  if (t && t < total()) edit(replace(clips, t, t), t, t, 0, t);
 });
 for (const id of ["cut", "copy", "remove"])
   on(id, () => {
@@ -900,12 +938,19 @@ for (const id of ["cut", "copy", "remove"])
       buffer = slice(clips, ...sel);
       notice("Copied " + fmt(length(buffer)));
     }
-    if (id !== "copy") change(replace(clips, ...sel), sel[0]);
+    if (id !== "copy") edit(replace(clips, ...sel), sel[0], sel[1], 0, sel[0]);
   });
 on("paste", () => {
   pause();
   if (!buffer.length) throw Error("Copy or cut a selection before pasting.");
-  if (buffer.length) change(replace(clips, t, t, buffer), t + length(buffer));
+  if (buffer.length)
+    edit(
+      replace(clips, t, t, buffer),
+      t,
+      t,
+      length(buffer),
+      t + length(buffer),
+    );
 });
 on("markIn", () => {
   pause();
@@ -1330,6 +1375,7 @@ async function ask(request, all = false) {
   const speech = speechOnTimeline(clips, spans ?? []);
   const results = [],
     messages = [];
+  let failed = "";
   for (let a = from; a < to; a += 180000) {
     batch =
       "· part " +
@@ -1359,16 +1405,27 @@ async function ask(request, all = false) {
       words: visibleWords.filter((w) => w.b >= a - 3000 && w.a <= b + 3000),
       joins: edges.filter((j) => j.at >= a && j.at <= b),
     };
-    const result = await job("ask", { provider: selectedProvider, context });
+    let result;
+    try {
+      result = await job("ask", { provider: selectedProvider, context });
+    } catch (error) {
+      // Keep the parts that already answered unless the user cancelled.
+      if (!messages.length || String(error).includes("Cancelled")) throw error;
+      failed = String(error);
+    }
     if (rev !== revision || provider !== selectedProvider)
       throw Error("Timeline changed. Discarded outdated suggestions.");
-    results.push(...result.edits);
+    if (failed) break;
+    // A join on a part boundary is offered to both parts. Keep one answer.
+    for (const e of result.edits)
+      if (!results.some((o) => e.start < o.end && e.end > o.start))
+        results.push(e);
     messages.push(result.message);
   }
   apply(clips, results, media.duration);
   proposals = all
     ? supplement(proposals, results, visibleWords, speech)
-    : results.length ? [...results,...proposals.filter(e=>e.end<=from||e.start>=to)].sort((a,b)=>a.start-b.start) : proposals;
+    : results.length ? [...results,...proposals.filter(e=>(e.end<=from||e.start>=to)&&!results.some(o=>e.start<o.end&&e.end>o.start))].sort((a,b)=>a.start-b.start) : proposals;
   autosave();
   $("history").textContent = request + "\n\n" + messages.join("\n");
   $("question").value = "";
@@ -1386,6 +1443,14 @@ async function ask(request, all = false) {
       "The assistant found no additional cuts. Review the local suggestions below.",
     );
   notice(results.length + " AI suggestions");
+  if (failed)
+    feedback(
+      failed +
+        " Kept the suggestions from the first " +
+        messages.length +
+        (messages.length === 1 ? " part." : " parts."),
+      "error",
+    );
 }
 on("send", () => ask($("question").value));
 refresh();

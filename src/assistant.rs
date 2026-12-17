@@ -54,7 +54,24 @@ fn status(exe: &Path, codex: bool, dir: &Path) -> Res<String> {
     } else {
         c.args(["auth", "status"]);
     }
-    let o = c.output().map_err(err)?;
+    // A CLI waiting on the network or a prompt must not leave the check
+    // pending forever. Its output is a few lines, so the pipes cannot fill.
+    let mut child = c
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(err)?;
+    let start = Instant::now();
+    while child.try_wait().map_err(err)?.is_none() {
+        if start.elapsed().as_secs() > 30 {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Ok("Login check timed out. Check again.".into());
+        }
+        std::thread::sleep(Duration::from_millis(45));
+    }
+    let o = child.wait_with_output().map_err(err)?;
     if !o.status.success() {
         return Ok("Sign in from your terminal, then check again.".into());
     }
@@ -163,8 +180,13 @@ pub fn handle(action: &str, arg: Value) -> Res<Value> {
             "--disable-slash-commands",
         ]);
     }
-    let output = run(&mut c, &prompt, 240)
-        .map_err(|_| "Assistant stopped. Check login, CLI version, connection and usage limits.")?;
+    let output = run(&mut c, &prompt, 240).map_err(|why| {
+        if why == "Cancelled." {
+            why
+        } else {
+            "Assistant stopped. Check login, CLI version, connection and usage limits.".into()
+        }
+    })?;
     let data: Value = serde_json::from_slice(&output).map_err(|_| "Invalid assistant response")?;
     let result = if codex {
         &data
