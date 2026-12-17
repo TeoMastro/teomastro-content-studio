@@ -1,0 +1,131 @@
+use super::*;
+
+pub fn nvenc() -> bool {
+    run(
+        cmd("ffmpeg").args([
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=size=3840x2160:rate=60",
+            "-frames:v",
+            "3",
+            "-c:v",
+            "h264_nvenc",
+            "-preset",
+            "p5",
+            "-rc",
+            "vbr",
+            "-b:v",
+            "60M",
+            "-f",
+            "null",
+            "-",
+        ]),
+        "",
+        15,
+    )
+    .is_ok()
+}
+
+#[derive(serde::Serialize)]
+pub struct Plan {
+    pub height: u64,
+    pub width: u64,
+    pub fps: f64,
+    pub rate: String,
+    pub kbps: u32,
+    pub upscale: bool,
+}
+impl Plan {
+    pub fn new(info: &Value, resolution: u64) -> Res<Self> {
+        let w = info["width"].as_u64().unwrap_or(0);
+        let h = info["height"].as_u64().unwrap_or(0);
+        if w == 0 || h == 0 || !matches!(resolution, 0 | 720 | 1080 | 1440 | 2160) {
+            return Err("Invalid export size".into());
+        }
+        let (long, short) = match resolution {
+            720 => (1280, 720),
+            1080 => (1920, 1080),
+            1440 => (2560, 1440),
+            _ => (3840, 2160),
+        };
+        let mut scale = (long as f64 / w.max(h) as f64).min(short as f64 / w.min(h) as f64);
+        if resolution == 0 {
+            scale = scale.min(1.0);
+        }
+        let even = |n: u64| ((n as f64 * scale / 2.).round() as u64).max(1) * 2;
+        let (width, height) = (even(w), even(h));
+        let rate = info["rate"].as_str().unwrap_or("30/1").to_owned();
+        let fps = rate
+            .split_once('/')
+            .and_then(|(a, b)| Some(a.parse::<f64>().ok()? / b.parse::<f64>().ok()?))
+            .filter(|n| n.is_finite() && *n > 0. && *n <= 240.)
+            .ok_or("Unsupported source frame rate")?;
+        let (low, high) = match width.max(height) {
+            0..=854 => (2500, 4000),
+            855..=1280 => (5000, 7500),
+            1281..=1920 => (8000, 12000),
+            1921..=2560 => (16000, 24000),
+            _ => (40000, 60000),
+        };
+        Ok(Self {
+            width,
+            height,
+            rate,
+            fps,
+            kbps: if fps >= 47. { high } else { low },
+            upscale: scale > 1.0,
+        })
+    }
+    pub fn configure(&self, c: &mut Command, gpu: bool) {
+        if gpu {
+            c.args([
+                "-c:v",
+                "h264_nvenc",
+                "-preset",
+                "p5",
+                "-tune",
+                "hq",
+                "-rc",
+                "vbr",
+            ]);
+        } else {
+            c.args(["-c:v", "libx264", "-preset", "fast"]);
+        }
+        c.args([
+            "-profile:v",
+            "high",
+            "-bf",
+            "2",
+            "-g",
+            &(self.fps / 2.).round().max(1.).to_string(),
+            "-b:v",
+            &format!("{}k", self.kbps),
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-profile:a",
+            "aac_low",
+            "-ar",
+            "48000",
+            "-ac",
+            "2",
+            "-b:a",
+            "384k",
+            "-movflags",
+            "+faststart",
+        ]);
+    }
+}
+
+pub fn options() -> Res<Value> {
+    let info = probe(&source(0)?)?;
+    let plans = [0, 720, 1080, 1440, 2160]
+        .map(|r| Plan::new(&info, r))
+        .into_iter()
+        .collect::<Res<Vec<_>>>()?;
+    Ok(json!({"plans":plans,"gpu":nvenc()}))
+}

@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Splice Desk</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <strong><i></i>Splice Desk</strong><span class="divider"></span
+      ><button id="import" title="Start a new timeline">Import video</button
+      ><button id="append" title="Append another MP4 to this timeline">
+        ＋ Add clip</button
+      ><button id="open">Open project</button><button id="save">Save as</button
+      ><span id="filename">Untitled</span
+      ><button id="connect">◉ &nbsp; Connect AI</button
+      ><button class="primary" id="export">Export MP4 ↗</button>
+    </header>
+    <main>
+      <section class="monitor">
+        <div class="screen">
+          <video id="video" playsinline preload="auto"></video>
+          <div id="empty">
+            <div class="logo"><i></i></div>
+            <h1>Start with a recording</h1>
+            <p>Import an MP4 to clean up speech and fine-tune your cuts.</p>
+            <button class="primary" id="choose">＋ &nbsp; Choose video</button
+            ><button id="resume" hidden>Resume autosave</button
+            ><small>H.264 + AAC &nbsp; / &nbsp; Local editing</small>
+          </div>
+        </div>
+        <div class="transport">
+          <span id="time">00:00.000</span
+          ><span class="dim" id="total"> / 00:00.000</span>
+          <div class="center">
+            <button id="back">−5s</button
+            ><button id="play" title="Play / pause (Space)">▶</button
+            ><button id="next">+5s</button>
+          </div>
+          <select id="speed">
+            <option>0.5×</option>
+            <option selected>1×</option>
+            <option>1.5×</option>
+            <option>2×</option></select
+          ><button id="full">⛶</button>
+        </div>
+      </section>
+      <aside>
+        <nav>
+          <button data-tab="cleanup" class="selected">Cleanup</button
+          ><button data-tab="transcript">Transcript</button
+          ><button data-tab="chat">Ask AI</button>
+        </nav>
+        <div id="feedback" role="status" hidden>
+          <div id="step"></div>
+          <progress id="meter" max="100" hidden></progress>
+          <button id="stop" hidden>Cancel</button>
+          <button id="showTranscript" hidden>View transcript</button>
+        </div>
+        <section id="cleanup" class="panel">
+          <div id="cutInspector" hidden>
+            <div class="row"><h2 id="cutTitle">Removed footage</h2><button id="closeCut" aria-label="Close cut details">×</button></div>
+            <div class="row"><button id="prevCut" aria-label="Previous cut">←</button><span id="cutTime"></span><button id="nextCut" aria-label="Next cut">→</button></div>
+            <p id="cutSource"></p>
+            <blockquote id="cutWords"></blockquote>
+            <div class="row"><button id="playCut">Play current</button><button id="playOriginal">Play restored</button></div>
+            <button id="restoreAll" class="primary wide">Restore this cut</button>
+            <details>
+              <summary>Restore part of the cut</summary>
+              <label>Keep <input id="recoverMs" type="number" step="1" min="1" value="300"/> ms</label>
+              <select id="recoverSide" aria-label="Portion to restore"><option value="left">From start of removed footage</option><option value="right">From end of removed footage</option></select>
+              <button id="restorePart" class="wide">Restore portion</button>
+            </details>
+            <button id="askCut" class="wide">Ask AI about this cut</button>
+          </div>
+          <h2>First cut</h2>
+          <p>Review suggested cuts before changing your timeline.</p>
+          <label
+            >Spoken language
+            <select id="language">
+              <option value="el">Ελληνικά</option>
+              <option value="auto">Auto-detect</option>
+              <option value="en">English</option>
+            </select></label
+          >
+          <label
+            ><input id="silences" type="checkbox" checked /> Pauses
+            <small
+              ><select id="pauseLength" aria-label="Minimum pause duration">
+                <option value="300" selected>Tight · 0.3 s+</option>
+                <option value="500">0.5 s+</option>
+                <option value="1000">1 s+</option>
+                <option value="1500">1.5 s+</option>
+                <option value="2000">2 s+</option>
+                <option value="3000">3 s+</option>
+              </select></small
+            >
+          </label>
+          <label
+            ><input id="fillers" type="checkbox" checked /> Filler words
+            <small>Εε, χμμ, um, uh</small></label
+          >
+          <label
+            ><input id="retakes" type="checkbox" checked /> Retakes
+            <small>Repeated phrases</small></label
+          >
+          <label
+            >Keep around local cuts
+            <small
+              ><select id="pad">
+                <option value="0">0 ms</option>
+                <option value="30" selected>30 ms</option>
+                <option value="80">80 ms</option>
+              </select></small
+            ></label
+          >
+          <div class="hint">Keeps a margin on each side of transcript-based filler and repeat cuts. Increase it if syllables get clipped. Pauses use separate timing.</div>
+          <button id="analyze" class="primary wide">
+            ✧ &nbsp; Create first cut
+          </button>
+          <div id="method" class="hint">
+            Local analysis · No assistant connected
+          </div>
+          <div id="review"></div>
+
+        </section>
+        <section id="transcript" class="panel" hidden>
+          <h2>Transcript</h2>
+          <p>Choose a word to select it on the timeline.</p>
+          <button class="wide" id="transcribe">Transcribe locally</button
+          ><button id="download" class="wide">
+            Download Whisper base (~145 MB)
+          </button>
+          <div id="words"></div>
+        </section>
+        <section id="chat" class="panel" hidden>
+          <h2>Ask about an edit</h2>
+          <div id="history"></div>
+          <p id="scope"></p>
+          <textarea
+            id="question"
+            placeholder="You cut a little too early here…"
+          ></textarea
+          ><button class="primary wide" id="send">Ask assistant ↗</button>
+          <p>
+            Only transcript context and your request go to the selected CLI.
+            Review suggestions in Cleanup.
+          </p>
+        </section>
+      </aside>
+    </main>
+    <footer>
+      <div class="bar">
+        <button id="undo" title="Undo">↶</button
+        ><button id="redo" title="Redo">↷</button><span class="divider"></span
+        ><button id="split">Split</button><button id="cut">Cut</button
+        ><button id="copy">Copy</button><button id="paste">Paste</button
+        ><button id="remove">Ripple delete</button><span class="divider"></span
+        ><button id="markIn">In</button><button id="markOut">Out</button
+        ><button id="clear">Clear</button
+        ><button id="inspectCut" title="Inspect the nearest removed section">Restore cut</button>
+        <button id="askSelection" title="Drag across the waveform to select a range">Ask AI</button>
+        <span id="selection">No selection</span
+        ><input
+          id="zoom"
+          type="range"
+          min="1"
+          max="30"
+          value="1"
+          title="Timeline zoom"
+        />
+      </div>
+      <div id="scroll">
+        <div id="track">
+          <canvas></canvas>
+          <div id="cutLane" hidden title="Click a gold mark to inspect a cut"></div>
+          <div id="range"></div>
+          <div id="cursor"></div>
+        </div>
+      </div>
+      <div class="status">
+        <span id="notice">Ready</span><button hidden id="cancel">Cancel</button
+        ><span id="summary">Drag to select · Space to play</span>
+      </div>
+    </footer>
+    <dialog id="exportDialog" aria-labelledby="exportTitle">
+      <small>YouTube · SDR</small>
+      <h2 id="exportTitle">Export MP4</h2>
+      <label
+        >Resolution<select id="resolution">
+          <option value="0">Match source · up to 4K</option>
+          <option value="720">720p · HD</option>
+          <option value="1080">1080p · Full HD</option>
+          <option value="1440">1440p · QHD</option>
+          <option value="2160">2160p · 4K UHD</option>
+        </select></label
+      >
+      <label
+        >Encoder<select id="encoder">
+          <option value="gpu">NVIDIA NVENC · GPU</option>
+          <option value="cpu">Software x264 · CPU</option>
+        </select></label
+      >
+      <div id="outputSpec" aria-live="polite"></div>
+      <p id="encodingNote"></p>
+      <div class="row">
+        <button id="closeExport">Cancel</button
+        ><button class="primary" id="startExport">Choose destination…</button>
+      </div>
+    </dialog>
+    <dialog id="settings">
+      <h2>Connect an AI assistant</h2>
+      <p>
+        Already signed in? Choose your assistant and click Check again. If
+        needed, use the command below in your terminal to sign in with your
+        subscription.
+      </p>
+      <select id="provider">
+        <option value="codex">Codex · ChatGPT</option>
+        <option value="claude">Claude Code</option>
+      </select>
+      <div class="row">
+        <code id="login">codex login</code
+        ><button id="copyLogin">Copy command</button>
+      </div>
+      <p>
+        Transcript text and instructions go to your chosen assistant. Audio and
+        video stay local. Plan limits and enabled paid overages apply. API-key
+        sessions are blocked.
+      </p>
+      <div id="auth"></div>
+      <div class="row">
+        <button id="offline">Continue without AI</button
+        ><button class="primary" id="check">Check again</button>
+      </div>
+    </dialog>
+    <script type="module" src="app.mjs"></script>
+  </body>
+</html>

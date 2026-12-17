@@ -1,0 +1,300 @@
+// Run with Playwright available and .test/sample.mp4 created by the media fixture.
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+(async () => {
+  const b = await chromium.launch({ executablePath: process.env.CHROME });
+  try {
+    const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(String(e)));
+    await p.route("http://editor.test/**", (r) => {
+      const file = new URL(r.request().url()).pathname.slice(1) || "index.html";
+      if (file === "sample.mp4") {
+        const bytes = require("node:fs").readFileSync(".test/sample.mp4");
+        const range = r.request().headers().range;
+        const start = Number(range?.match(/bytes=(\d+)/)?.[1] ?? 0);
+        const headers = { "Accept-Ranges": "bytes" };
+        if (range)
+          headers["Content-Range"] =
+            `bytes ${start}-${bytes.length - 1}/${bytes.length}`;
+        return r.fulfill({
+          status: range ? 206 : 200,
+          headers,
+          body: bytes.subarray(start),
+          contentType: "video/mp4",
+        });
+      }
+      return r.fulfill({
+        path: "ui/" + file,
+        contentType: file.endsWith("mjs") ? "text/javascript" : undefined,
+      });
+    });
+    await p.addInitScript(() => {
+      let saved;
+      window.__TAURI__ = {
+        core: {
+          convertFileSrc: () => "/sample.mp4",
+          invoke: async (_, { action, arg } = {}) => {
+            if (_ === "cancel") {
+              window.rejectWorker?.("Cancelled.");
+              return;
+            }
+            if (action === "exportInfo")
+              return {
+                gpu: !window.noGPU,
+                plans: [480, 1280, 1920, 2560, 3840].map((width) => ({
+                  width,
+                  height: (width * 9) / 16,
+                  fps: 60,
+                  kbps: 60000,
+                  upscale: width > 480,
+                })),
+              };
+            if (action === "export") {
+              window.exported = arg;
+              return "render.mp4";
+            }
+            if (action === "progress") return 42;
+            if (action === "wave" && window.holdWave)
+              await new Promise((resolve) => (window.releaseWave = resolve));
+            if (action === "speech" && window.holdSpeech)
+              await new Promise((resolve, reject) => {
+                window.releaseWorker = resolve;
+                window.rejectWorker = reject;
+              });
+            if (action === "speech" && window.noAudio) return [];
+            if (action === "speech" && window.cleanSpeech)
+              return [{ text: "Welcome", a: 0, b: 500 }];
+            if (action === "ask" && window.holdAI)
+              await new Promise((resolve) => (window.releaseAI = resolve));
+            if (action === "import" && arg?.duration) return arg;
+            if (action === "import" || action === "append")
+              return {
+                name: "Sample.mp4",
+                duration: 4800,
+                width: 480,
+                height: 270,
+                size: 123,
+              };
+            if (action === "gaps") return { spans: [[0, 4800]], vowels: [] };
+            if (action === "wave")
+              return Array.from(
+                { length: 96 },
+                (_, i) => 20000 * Math.sin(i) ** 2,
+              );
+            if (action === "speech")
+              return "Um today we talk today we talk"
+                .split(" ")
+                .map((text, i) => ({ text, a: 500 * i, b: 500 * i + 500 }));
+            if (action === "save") {
+              saved = structuredClone(arg);
+              return true;
+            }
+            if (action === "open") return window.testProject ?? saved;
+            if (action === "status")
+              return localStorage.getItem("mockLogin") || "Ready";
+            if (action === "ask")
+              return {
+                message: "Suggested",
+                edits: [{ start: 500, end: 650, reason: "Remove restart" }],
+              };
+          },
+        },
+      };
+    });
+    await p.goto("http://editor.test/");
+    const click = (id) => p.click("#" + id, { timeout: 3500 });
+    await p.waitForFunction(() =>
+      document.querySelector("#connect").textContent.includes("codex"),
+    );
+    assert.equal(await p.locator("#settings").isVisible(), false);
+    await click("connect");
+    await click("offline");
+    await p.reload();
+    assert.match(await p.innerText("#connect"), /Connect AI/);
+    await click("choose");
+    await click("export");
+    assert.equal(await p.inputValue("#encoder"), "gpu");
+    await p.selectOption("#resolution", "2160");
+    assert.match(await p.innerText("#outputSpec"), /3840 × 2160/);
+    await click("startExport");
+    assert.equal(await p.evaluate(() => window.exported.resolution), 2160);
+    await p.evaluate(() => (window.noGPU = true));
+    await click("export");
+    assert.equal(await p.inputValue("#encoder"), "cpu");
+    assert.equal(await p.inputValue("#resolution"), "2160");
+    await click("closeExport");
+    await p.selectOption("#pad", "0");
+    await click("analyze");
+    assert.equal(await p.locator(".card").count(), 2);
+    await click("play");
+    await p.waitForFunction(
+      () => document.querySelector("#video").currentTime > 0.2,
+      null,
+      { timeout: 3500 },
+    );
+    await click("play");
+    await p.screenshot({ path: ".test/editor.png" });
+    await p.getByText("Apply all (2)").click();
+    assert.match(await p.innerText("#summary"), /02.800/);
+    await click("play");
+    await p.waitForFunction(
+      () => document.querySelector("#video").currentTime > 2.15,
+      null,
+      { timeout: 3500 },
+    );
+    await click("play");
+    await click("undo");
+    await click("redo");
+    await click("save");
+    await click("undo");
+    await click("open");
+    await p.waitForFunction(
+      () => document.querySelector("#summary").textContent.includes("02.800"),
+      null,
+      { timeout: 3000 },
+    );
+    await click("connect");
+    await click("check");
+    await p.click("[data-tab=chat]");
+    await p.fill("#question", "Missed a phrase");
+    await click("send");
+    assert.equal(await p.locator(".card").count(), 1);
+    await p.evaluate(() => {
+      window.holdAI = true;
+    });
+    await p.click("[data-tab=chat]");
+    await p.fill("#question", "Check the timing");
+    await click("send");
+    await click("undo");
+    await p.evaluate(() => window.releaseAI());
+    await p
+      .getByText(/Timeline changed/)
+      .first()
+      .waitFor({ timeout: 2000 });
+    assert.equal(await p.locator(".card").count(), 0);
+    await p.evaluate(() =>
+      localStorage.setItem("mockLogin", "Subscription login not verified"),
+    );
+    await p.reload();
+    assert.match(await p.innerText("#method"), /not verified/);
+    await p.evaluate(() => {
+      window.holdWave = true;
+      window.holdSpeech = true;
+    });
+    await click("choose");
+    await click("analyze");
+    assert.match(await p.innerText("#step"), /queued/);
+    await p.evaluate(() => window.releaseWave());
+    await p.waitForFunction(
+      () => document.querySelector("#meter").value === 42,
+      null,
+      { timeout: 3500 },
+    );
+    assert.equal(await p.isDisabled("#analyze"), true);
+    await click("stop");
+    await p.waitForFunction(
+      () => document.querySelector("#step").textContent.includes("Cancelled"),
+      null,
+      { timeout: 2000 },
+    );
+    await p.evaluate(() => {
+      window.holdSpeech = false;
+      window.holdWave = false;
+      window.noAudio = true;
+    });
+    await click("analyze");
+    assert.match(await p.innerText("#step"), /No speech/);
+    await p.evaluate(() => {
+      window.noAudio = false;
+      window.cleanSpeech = true;
+    });
+    await click("analyze");
+    assert.match(await p.innerText("#step"), /No matching cuts/);
+    await click("showTranscript");
+    assert.match(await p.innerText("#words"), /Welcome/);
+    await click("append");
+    assert.match(await p.innerText("#summary"), /2 clips.*09.600/);
+    await click("undo");
+    assert.match(await p.innerText("#summary"), /1 clips.*04.800/);
+    await click("redo");
+    await click("save");
+    await click("open");
+    await p.waitForFunction(
+      () => document.querySelector("#time").textContent === "00:00.000",
+    );
+    assert.match(await p.innerText("#summary"), /2 clips.*09.600/);
+    await click("next");
+    await click("play");
+    await p.waitForFunction(
+      () => document.querySelector("#time").textContent > "00:05.100",
+      null,
+      { timeout: 3500 },
+    );
+    await click("play");
+    await p.evaluate(() => {
+      window.testProject = {
+        version: 1,
+        media: { name: "Sample.mp4", size: 123, duration: 4800 },
+        clips: [
+          [0, 500],
+          [1300, 1800],
+          [3100, 3800],
+        ],
+        words: [],
+        undo: [],
+        redo: [],
+      };
+    });
+    await click("open");
+    await p.waitForFunction(() =>
+      document.querySelector("#summary").textContent.includes("01.700"),
+    );
+    await p.waitForFunction(
+      () =>
+        document.querySelector("video[hidden]").readyState >= 2 &&
+        !document.querySelector("video[hidden]").seeking,
+    );
+    await p.keyboard.press("Space");
+    await p.waitForFunction(
+      () => document.querySelector("#time").textContent > "00:01.100",
+      null,
+      { timeout: 3000 },
+    );
+    assert.ok(
+      await p.evaluate(
+        () => document.querySelector("#video").currentTime >= 3.1,
+      ),
+    );
+    await p.keyboard.press("Space");
+    const file = "dist/Greek-review.splice";
+    if (require("node:fs").existsSync(file)) {
+      const review = JSON.parse(require("node:fs").readFileSync(file, "utf8"));
+      await p.evaluate((project) => {
+        window.testProject = project;
+      }, review);
+      await click("open");
+      await p.waitForFunction(
+        () =>
+          document.querySelectorAll(".card").length ===
+          window.testProject.proposals.length,
+        null,
+        { timeout: 5000 },
+      );
+      assert.equal(await p.inputValue("#language"), "el");
+      await p.getByText("Apply all (" + review.proposals.length + ")").click();
+      assert.match(
+        await p.locator("#words button").first().innerText(),
+        /καλησπέρα/i,
+      );
+      assert.match(await p.innerText("#summary"), /21:30.830/);
+    }
+    assert.deepEqual(errors, []);
+    console.log("UI workflow passed");
+  } finally {
+    await b.close();
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

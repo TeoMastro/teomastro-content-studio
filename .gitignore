@@ -1,0 +1,9 @@
+/target/
+/.test/
+/dist/
+*.pyc
+__pycache__/
+
+/.venv/
+/gen/
+*.log
