@@ -243,6 +243,7 @@ fn nvenc_upload() {
         out,
         2160,
         true,
+        Some(export::Bitrates { target: 20000, maximum: 25000, audio: 192 }),
     )
     .unwrap();
     let info = probe(out).unwrap();

@@ -1,32 +1,39 @@
 use super::*;
 
+#[derive(Clone, Copy, serde::Deserialize)]
+pub struct Bitrates {
+    pub target: u32,
+    pub maximum: u32,
+    pub audio: u32,
+}
+
+impl Bitrates {
+    pub fn validate(self) -> Res<Self> {
+        if !(1000..=150000).contains(&self.target)
+            || !(self.target..=150000).contains(&self.maximum)
+            || !matches!(self.audio, 128 | 192 | 256 | 320 | 384)
+        {
+            return Err("Invalid video or audio bitrate".into());
+        }
+        Ok(self)
+    }
+}
+
 pub fn nvenc() -> bool {
-    run(
-        cmd("ffmpeg").args([
-            "-v",
-            "error",
-            "-f",
-            "lavfi",
-            "-i",
-            "color=size=3840x2160:rate=60",
-            "-frames:v",
-            "3",
-            "-c:v",
-            "h264_nvenc",
-            "-preset",
-            "p5",
-            "-rc",
-            "vbr",
-            "-b:v",
-            "60M",
-            "-f",
-            "null",
-            "-",
-        ]),
-        "",
-        15,
-    )
-    .is_ok()
+    let mut encoder = cmd("ffmpeg");
+    encoder.args([
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=size=3840x2160:rate=60",
+        "-frames:v",
+        "3",
+    ]);
+    let plan = Plan::new(&json!({"width":3840,"height":2160,"rate":"60/1"}), 2160).unwrap();
+    plan.configure(&mut encoder, true, plan.defaults());
+    run(encoder.args(["-f", "null", "-"]), "", 15).is_ok()
 }
 
 #[derive(serde::Serialize)]
@@ -79,7 +86,15 @@ impl Plan {
             upscale: scale > 1.0,
         })
     }
-    pub fn configure(&self, c: &mut Command, gpu: bool) {
+    pub fn defaults(&self) -> Bitrates {
+        Bitrates {
+            target: self.kbps,
+            maximum: self.kbps * 5 / 4,
+            audio: 192,
+        }
+    }
+
+    pub fn configure(&self, c: &mut Command, gpu: bool, rates: Bitrates) {
         if gpu {
             c.args([
                 "-c:v",
@@ -90,6 +105,8 @@ impl Plan {
                 "hq",
                 "-rc",
                 "vbr",
+                "-multipass",
+                "disabled",
             ]);
         } else {
             c.args(["-c:v", "libx264", "-preset", "fast"]);
@@ -100,9 +117,13 @@ impl Plan {
             "-bf",
             "2",
             "-g",
-            &(self.fps / 2.).round().max(1.).to_string(),
+            &(self.fps * 2.).round().max(1.).to_string(),
             "-b:v",
-            &format!("{}k", self.kbps),
+            &format!("{}k", rates.target),
+            "-maxrate",
+            &format!("{}k", rates.maximum),
+            "-bufsize",
+            &format!("{}k", rates.maximum * 2),
             "-pix_fmt",
             "yuv420p",
             "-c:a",
@@ -114,7 +135,7 @@ impl Plan {
             "-ac",
             "2",
             "-b:a",
-            "384k",
+            &format!("{}k", rates.audio),
             "-movflags",
             "+faststart",
         ]);

@@ -319,7 +319,7 @@ fn timeline_expr(ranges: &[(u64, u64, u64)], time: &str, shift: bool) -> String 
 
 #[cfg(test)]
 fn render(paths: &[PathBuf], clips: &[[u64; 2]], dest: &Path) -> Res<()> {
-    render_with(paths, clips, dest, 0, false)
+    render_with(paths, clips, dest, 0, false, None)
 }
 fn render_with(
     paths: &[PathBuf],
@@ -327,6 +327,7 @@ fn render_with(
     dest: &Path,
     resolution: u64,
     gpu: bool,
+    rates: Option<export::Bitrates>,
 ) -> Res<()> {
     let mut sources = vec![];
     let mut duration = 0;
@@ -416,7 +417,7 @@ fn render_with(
         .arg("-filter_complex_script")
         .arg(script.path())
         .args(["-map", "[v]", "-map", "[a]"]);
-    plan.configure(&mut encoder, gpu);
+    plan.configure(&mut encoder, gpu, rates.unwrap_or_else(|| plan.defaults()));
     run(encoder.arg(out.path()), "", 14400).map_err(|why| {
         if gpu && !CANCEL.load(Ordering::Relaxed) {
             format!("NVENC export failed. Try CPU encoding. {why}")
@@ -622,6 +623,8 @@ fn work(action: &str, arg: Value) -> Res<Value> {
         "gaps" => speech(&source(index)?, false, "gaps"),
         "exportInfo" => export::options(),
         "export" => {
+            let rates = serde_json::from_value::<export::Bitrates>(arg["rates"].clone())
+                .map_err(err)?.validate()?;
             let paths = MEDIA.lock().unwrap().clone();
             let dest = pick("export")?;
             render_with(
@@ -630,6 +633,7 @@ fn work(action: &str, arg: Value) -> Res<Value> {
                 &dest,
                 arg["resolution"].as_u64().ok_or("Missing resolution")?,
                 arg["gpu"].as_bool().ok_or("Missing encoder")?,
+                Some(rates),
             )?;
             Ok(json!(dest))
         }
