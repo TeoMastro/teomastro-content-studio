@@ -164,6 +164,8 @@ async function job(action, arg = null) {
     "open",
     "save",
     "captions",
+    "prompt",
+    "reply",
   ].includes(action);
   const label =
     {
@@ -172,7 +174,7 @@ async function job(action, arg = null) {
       speech: arg?.download
         ? "Preparing Whisper and transcribing locally"
         : "Transcribing locally",
-      ask: "Analyzing with " + provider + " " + batch,
+      ask: "Analyzing with " + labelOf(provider) + " " + batch,
       exportInfo: "Checking source and NVIDIA encoder",
       export: arg?.gpu ? "Rendering MP4 with NVENC" : "Rendering MP4 with CPU",
       status: "Checking subscription",
@@ -1014,15 +1016,15 @@ on("clear", () => {
   update();
 });
 document.onkeydown = (e) => {
-  if ($("exportDialog").open) return;
+  // Shortcuts must not edit the timeline behind an open dialog.
+  if (document.querySelector("dialog[open]")) return;
   if (e.repeat && e.key === " ") {
     e.preventDefault();
     return;
   }
   if (
-    (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) &&
-      e.target.type !== "range") ||
-    $("settings").open
+    /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) &&
+    e.target.type !== "range"
   )
     return;
   const id = (
@@ -1337,18 +1339,59 @@ function showResults() {
   $("analyze").scrollIntoView({ block: "start" });
 }
 let connectionRequest = 0;
+// Plan and API billing are separate choices, so nobody is charged by surprise.
+const assistants = {
+  codex: {
+    label: "Codex",
+    billing: "Uses your ChatGPT plan. Plan limits and any paid overages you enabled apply.",
+    login: "codex login",
+    help: "Already signed in to Codex in your terminal? Just check again. Otherwise install Codex and run this.",
+    note: "ChatGPT plan limits and enabled overages apply.",
+  },
+  "codex-api": {
+    label: "Codex API",
+    billing: "Pay per use. OpenAI bills your API account for every request.",
+    login: "codex login --with-api-key",
+    help: "Run this in a terminal and enter your key, or set CODEX_API_KEY and restart the app. Signing in with a key replaces your ChatGPT login in Codex.",
+    note: "OpenAI bills your API account per use.",
+  },
+  claude: {
+    label: "Claude",
+    billing: "Uses your Claude plan. Plan limits and any paid overages you enabled apply.",
+    login: "claude auth login",
+    help: "Already signed in to Claude Code in your terminal? Just check again. Otherwise install Claude Code and run this.",
+    note: "Claude plan limits and enabled overages apply.",
+  },
+  "claude-api": {
+    label: "Claude API",
+    billing: "Pay per use. Anthropic bills your API account for every request.",
+    login: "claude auth login --console",
+    help: "Install Claude Code, then run this in a terminal, or set ANTHROPIC_API_KEY and restart the app. Signing in this way replaces your Claude plan login in Claude Code.",
+    note: "Anthropic bills your API account per use.",
+  },
+};
+assistants.manual = {
+  label: "Copy and paste",
+  billing: "Works with any plan, including Claude Pro and Max. You paste the prompt into your own chat and bring the answer back. The app does not connect to any account.",
+  note: "You choose where to paste it.",
+};
+const labelOf = (name) => assistants[name]?.label ?? name;
 on("connect", () => {
   connectionRequest++;
   if (!provider) $("connect").textContent = "Connect AI";
   $("settings").showModal();
   $("auth").textContent = provider
-    ? "Connected to " + provider
+    ? "Connected to " + labelOf(provider)
     : $("connect").title;
 });
 $("provider").onchange = () => {
   connectionRequest++;
-  $("login").textContent =
-    $("provider").value === "codex" ? "codex login" : "claude auth login";
+  const choice = assistants[$("provider").value];
+  $("billing").textContent = choice.billing;
+  $("loginRow").hidden = $("loginHelp").hidden = !choice.login;
+  $("login").textContent = choice.login ?? "";
+  $("loginHelp").textContent = choice.help ?? "";
+  $("check").textContent = choice.login ? "Check again" : "Use copy and paste";
   $("auth").textContent = "";
 };
 on("copyLogin", async () => {
@@ -1362,20 +1405,22 @@ function connect(name) {
   provider = name;
   $("settings").close();
   $("connect").title = "";
-  $("connect").textContent = "◉  " + (name || "Connect AI");
+  $("connect").textContent = "◉  " + (name ? labelOf(name) : "Connect AI");
   $("method").textContent = name
     ? "Transcript sent to " +
-      name +
-      " when you request AI edits. Plan limits and enabled overages apply."
+      labelOf(name) +
+      " when you request AI edits. " +
+      assistants[name].note
     : "Local analysis · No assistant connected";
-  notice(name ? "Connected to " + name : "Local editing");
+  notice(name ? "Connected to " + labelOf(name) : "Local editing");
 }
 on("offline", () => connect(""));
 async function checkLogin(automatic = false) {
   const request = ++connectionRequest;
   const name = $("provider").value;
+  if (name === "manual") return connect(name);
   let state;
-  if (automatic) $("connect").textContent = "Checking " + name + "…";
+  if (automatic) $("connect").textContent = "Checking " + labelOf(name) + "…";
   else $("auth").textContent = "Checking terminal session…";
   try {
     state = await invoke("job", { action: "status", arg: { provider: name } });
@@ -1393,6 +1438,37 @@ async function checkLogin(automatic = false) {
   $("auth").textContent = state;
 }
 on("check", () => checkLogin());
+// Show the prompt, then wait for a reply that fits the timeline.
+async function handoff(context, part) {
+  const prompt = await job("prompt", { context });
+  const box = $("handoff");
+  $("handoffTitle").textContent = "Ask your own assistant" + part;
+  $("reply").value = "";
+  $("handoffStatus").textContent = "";
+  $("copyPrompt").textContent = "Copy prompt";
+  return new Promise((resolve, reject) => {
+    on("copyPrompt", async () => {
+      await navigator.clipboard.writeText(prompt);
+      $("copyPrompt").textContent = "Copied. Copy again";
+    });
+    on("cancelHandoff", () => box.close());
+    on("useReply", async () => {
+      try {
+        const result = await job("reply", {
+          context,
+          reply: $("reply").value,
+        });
+        resolve(result);
+        box.close();
+      } catch (error) {
+        $("handoffStatus").textContent = String(error);
+      }
+    });
+    // Escape also closes the dialog. Rejecting after a resolve does nothing.
+    box.onclose = () => reject(Error("Cancelled."));
+    box.showModal();
+  });
+}
 async function ask(request, all = false) {
   pause();
   if (!clips.length) throw Error("Restore a clip before asking for edits.");
@@ -1424,13 +1500,15 @@ async function ask(request, all = false) {
   const results = [],
     messages = [];
   let failed = "";
-  for (let a = from; a < to; a += 180000) {
+  // Longer parts mean fewer round trips when pasting by hand.
+  const step = selectedProvider === "manual" ? 600000 : 180000;
+  for (let a = from; a < to; a += step) {
     batch =
       "· part " +
       (messages.length + 1) +
       " of " +
-      Math.ceil((to - from) / 180000);
-    const b = Math.min(to, a + 180000);
+      Math.ceil((to - from) / step);
+    const b = Math.min(to, a + step);
     const context = {
       request,
       focusJoin: !all && selection && edges.some(j=>j.at===point && point>=a && point<=b) ? point : null,
@@ -1455,7 +1533,10 @@ async function ask(request, all = false) {
     };
     let result;
     try {
-      result = await job("ask", { provider: selectedProvider, context });
+      result =
+        selectedProvider === "manual"
+          ? await handoff(context, to - from > step ? " " + batch : "")
+          : await job("ask", { provider: selectedProvider, context });
     } catch (error) {
       // Keep the parts that already answered unless the user cancelled.
       if (!messages.length || String(error).includes("Cancelled")) throw error;
@@ -1502,12 +1583,12 @@ async function ask(request, all = false) {
 }
 on("send", () => ask($("question").value));
 refresh();
-const preferred = localStorage.getItem("assistant");
-if (preferred !== "offline") {
-  $("provider").value = preferred === "claude" ? "claude" : "codex";
-  $("provider").onchange();
-  checkLogin(true);
-}
+const preferred = localStorage.getItem("assistant") ?? "codex";
+$("provider").value = assistants[preferred]
+  ? preferred
+  : "codex";
+$("provider").onchange();
+if (preferred !== "offline") checkLogin(true);
 
 invoke("job", { action: "startup", arg: null })
   .then((project) => project && load(project))

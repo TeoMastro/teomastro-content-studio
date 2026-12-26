@@ -454,6 +454,19 @@ dialog::backdrop {
   justify-content: space-between;
   margin-top: 16px;
 }
+#loginRow[hidden] {
+  display: none;
+}
+#billing {
+  margin: 14px 0 0;
+}
+#handoff p {
+  margin: 16px 0 8px;
+}
+#handoffStatus {
+  color: var(--error);
+  margin-top: 8px;
+}
 code,
 #auth {
   color: var(--accent);

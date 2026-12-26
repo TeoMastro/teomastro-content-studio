@@ -196,7 +196,7 @@ fn speech_fixture() {
 #[test]
 #[ignore = "checks installed CLI status only"]
 fn check_logins() {
-    for provider in ["codex", "claude"] {
+    for provider in ["codex", "codex-api", "claude", "claude-api"] {
         let s = assistant::handle("status", json!({"provider":provider}));
         println!("{provider}: {s:?}");
         assert!(s.is_ok())

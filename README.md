@@ -10,7 +10,7 @@ There are no prebuilt downloads yet, so [build it from source](#build-from-sourc
 
 ## Try it
 
-1. Open teomastro content studio. It automatically checks your Codex login on first launch and remembers your chosen provider. Use the top-right assistant button to switch to Claude Code, recheck a session or select **Continue without AI**. Local mode stays selected across restarts.
+1. Open teomastro content studio. It checks for a Codex ChatGPT login on first launch and remembers your chosen assistant. Use the top-right assistant button to switch assistant or billing, recheck a session or select **Continue without AI**. Local mode stays selected across restarts.
 2. Choose **Import video** for the first H.264/AAC MP4. Use **Add clip** for each subsequent recording. Import starts a new timeline. Append keeps the current cuts and adds the new recording at the end. Use **Create first cut** again to refresh the transcript across clips.
 3. Choose **Ελληνικά**, **Auto-detect** or **English** in Cleanup. Greek is the default. Set the minimum pause length, then click **Create first cut**. Local voice detection finds pauses independently of Whisper. The default Tight setting finds pauses from 300 ms and leaves 70 ms after speech and 35 ms before the next phrase. The 0.5 s setting uses the same margins. Longer thresholds leave 180 ms on each side. Turn off fillers and retakes to analyze pauses alone. With retakes enabled, the app looks for a greeting in the first 45 seconds and favors the later opening if it detects a restart. Greek hesitation detection calibrates to isolated sustained vowels in each recording, with a pooled fallback for short clips. Short restarts are checked against speech boundaries. With previously analyzed projects, run Create first cut again to use the new analysis on the current timeline. Local suggestions remain when an assistant adds more edits. **Transcript → Download Whisper base** authorizes a model download if missing and starts transcription. Closing cancels unfinished work.
 4. Compare **Before** and **After**, adjust start and end in seconds, then apply or skip. **Play draft** previews all pending proposals. After removing a range, scroll down in Cleanup to restore speech at a join. Review suggestions carefully. Whisper can omit or mishear fillers.
@@ -58,14 +58,25 @@ cargo build --locked --release
 
 ## Optional assistant
 
-Use **one** CLI from the same OS user account as the editor. No terminal window needs to stay open.
+Choose one in **Connect AI**. All except copy and paste run a CLI you install yourself, from the same OS user account as the editor. No terminal window needs to stay open.
 
-- Codex: `codex login` with ChatGPT, then `codex login status`.
-- Claude Code: `claude auth login` with your Claude subscription, then `claude auth status --text`.
+| Option | Billing | Set up |
+| --- | --- | --- |
+| Codex · ChatGPT plan | Your ChatGPT plan, its limits and any overages you enabled | `codex login` |
+| Codex · OpenAI API key | Pay per use | `codex login --with-api-key`, or set `CODEX_API_KEY` |
+| Claude Agent · Claude plan | Your Claude plan, its limits and any overages you enabled | `claude auth login` |
+| Claude Agent · Anthropic API key | Pay per use | `claude auth login --console`, or set `ANTHROPIC_API_KEY` |
+| Copy and paste | Any plan you have, including Claude Pro and Max | Nothing to connect |
 
-Restart the editor after installing a CLI. The app looks for native executables on PATH, the Windows x64 Codex npm package and ~/.local/bin. API keys and provider overrides in your environment are ignored, so the CLI uses its own login. Unknown authentication methods and API-key logins are rejected. The app never edits CLI settings. Disconnect with **Continue without AI**. Account limits, overages and provider rules still apply.
+**Already signed in?** A Codex or Claude Code login in your terminal is picked up as it is. The app runs the unmodified CLI and never sees your login.
 
-In connected mode Create first cut sends the transcript in three-minute sections. Both integrations run an installed CLI in a temporary working directory with tool restrictions. Treat the CLI and its installation as trusted software. Media processing stays local. Project files, autosave, temporary files and provider logs may contain sensitive text. Live plan use and distribution eligibility need verification before release.
+**Before using a Claude plan,** note that Anthropic's [developer docs](https://code.claude.com/docs/en/agent-sdk/overview) say third-party apps may not offer claude.ai login or plan limits without approval. This project has no such approval. The API key option is the route Anthropic documents for apps, and copy and paste works with any plan without connecting to it.
+
+With the Anthropic API key option, Amazon Bedrock, Google Cloud and Microsoft Foundry work through Claude Code's environment variables. A key set only in a Claude settings file is not used.
+
+The app never asks for, reads or stores your keys, never edits CLI settings and never switches between plan and API billing by itself. You need your own account with the provider, and its terms apply to you: [OpenAI](https://openai.com/policies/), [Anthropic](https://www.anthropic.com/legal/commercial-terms). Suggestions can be wrong, so review them before applying. Restart the editor after installing a CLI or setting a variable. It looks for native executables on PATH, the Windows x64 Codex npm package and ~/.local/bin. Disconnect with **Continue without AI**. This project is not affiliated with or endorsed by OpenAI or Anthropic.
+
+When connected to a CLI, Create first cut sends the transcript in three-minute sections. Copy and paste uses ten-minute sections. The CLI integrations run an installed CLI in a temporary working directory with tool restrictions. Treat the CLI and its installation as trusted software. Media processing stays local. Project files, autosave, temporary files and provider logs may contain sensitive text.
 
 ## Tests
 

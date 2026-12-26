@@ -90,6 +90,11 @@ const assert = require("node:assert/strict");
               saved = structuredClone(arg);
               return true;
             }
+            if (action === "prompt") return "PROMPT " + arg.context.request;
+            if (action === "reply") {
+              if (!arg.reply.includes("{")) throw "No usable JSON";
+              return JSON.parse(arg.reply);
+            }
             if (action === "captions") {
               window.savedCaptions = arg;
               return true;
@@ -109,13 +114,31 @@ const assert = require("node:assert/strict");
     await p.goto("http://editor.test/");
     const click = (id) => p.click("#" + id, { timeout: 3500 });
     await p.waitForFunction(() =>
-      document.querySelector("#connect").textContent.includes("codex"),
+      document.querySelector("#connect").textContent.includes("Codex"),
     );
     assert.equal(await p.locator("#settings").isVisible(), false);
     await click("connect");
     await click("offline");
     await p.reload();
     assert.match(await p.innerText("#connect"), /Connect AI/);
+    // A saved Claude plan choice reconnects as the plan, not as paid API use.
+    await p.evaluate(() => localStorage.setItem("assistant", "claude"));
+    await p.reload();
+    await p.getByText("Connected to Claude", { exact: true }).waitFor({ timeout: 2000 });
+    assert.match(await p.innerText("#method"), /Claude plan limits/);
+    await click("connect");
+    assert.equal(await p.inputValue("#provider"), "claude");
+    await p.selectOption("#provider", "claude-api");
+    assert.match(await p.innerText("#billing"), /Pay per use/);
+    await click("check");
+    assert.match(await p.innerText("#connect"), /Claude API/);
+    assert.match(await p.innerText("#method"), /bills your API account/);
+    await click("connect");
+    await p.selectOption("#provider", "codex");
+    await click("check");
+    assert.match(await p.innerText("#method"), /ChatGPT plan limits/);
+    await click("connect");
+    await click("offline");
     await click("choose");
     await click("export");
     assert.equal(await p.inputValue("#encoder"), "gpu");
@@ -177,6 +200,34 @@ const assert = require("node:assert/strict");
     await p.fill("#question", "Missed a phrase");
     await click("send");
     assert.equal(await p.locator(".card").count(), 1);
+    // Copy and paste mode: a bad reply can be corrected, and cancel is safe.
+    await click("connect");
+    await p.selectOption("#provider", "manual");
+    assert.equal(await p.isVisible("#loginRow"), false);
+    await click("check");
+    await p.click("[data-tab=chat]");
+    await p.fill("#question", "By hand");
+    await click("send");
+    await p.fill("#reply", "sorry");
+    await click("useReply");
+    await p.getByText("No usable JSON").first().waitFor({ timeout: 2000 });
+    await p.fill(
+      "#reply",
+      '{"message":"By hand","edits":[{"start":500,"end":700,"reason":"Manual cut"}]}',
+    );
+    await click("useReply");
+    await p.getByText("Manual cut").first().waitFor({ timeout: 2000 });
+    assert.equal(await p.isVisible("#handoff"), false);
+    await p.click("[data-tab=chat]");
+    await p.fill("#question", "Again");
+    await click("send");
+    await p.locator("#handoff").waitFor({ timeout: 2000 });
+    await p.keyboard.press("Escape");
+    await p.getByText("Cancelled.").first().waitFor({ timeout: 2000 });
+    assert.equal(await p.isDisabled("#send"), false);
+    await click("connect");
+    await p.selectOption("#provider", "codex");
+    await click("check");
     await p.evaluate(() => {
       window.holdAI = true;
     });

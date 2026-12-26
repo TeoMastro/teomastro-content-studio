@@ -653,6 +653,7 @@ fn work(action: &str, arg: Value) -> Res<Value> {
             Ok(json!(dest))
         }
         "status" | "ask" => assistant::handle(action, arg),
+        "prompt" | "reply" => assistant::manual(action, arg),
         _ => Err("Unknown command".into()),
     }
 }
