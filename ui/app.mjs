@@ -14,6 +14,7 @@ import {
   apply,
   carry,
 } from "./edit.mjs";
+import { createRecorder, stamp } from "./record.mjs";
 const $ = (id) => document.getElementById(id),
   initialVideo = $("video"),
   track = $("track"),
@@ -51,18 +52,30 @@ let media,
   stopAt = Infinity,
   anchor,
   visibleWords = [],
-  shelved = null;
+  shelved = null,
+  // The open project folder, or null for a video opened on its own.
+  folder = null,
+  unsaved = null,
+  saving = null;
 // Pending suggestions for each timeline state in this session's undo history.
 const snapshots = new WeakMap();
 const current = () => draft ?? clips,
   total = () => length(current());
+const folderName = () => folder?.split(/[\\/]/).pop() ?? "";
 const sources = () => media?.sources ?? (media ? [media] : []);
 function labelSources() {
   const files = sources();
+  $("showFolder").hidden = !folder;
+  if (!files.length) {
+    $("filename").textContent = folderName() || "Untitled";
+    $("filename").title = folder ?? "";
+    return;
+  }
   $("filename").textContent =
-    files.length === 1
+    (folder ? folderName() + "  ·  " : "") +
+    (files.length === 1
       ? media.name + " · " + media.width + " × " + media.height
-      : files.length + " videos · " + files[0].name;
+      : files.length + " videos · " + files[0].name);
   $("filename").title = files.map((s, i) => i + 1 + ". " + s.name).join("\n");
 }
 async function analyzeSources(action, options = {}, first = 0) {
@@ -162,6 +175,7 @@ async function job(action, arg = null) {
     "import",
     "append",
     "open",
+    "reopen",
     "save",
     "captions",
     "prompt",
@@ -184,7 +198,7 @@ async function job(action, arg = null) {
       ? " · clip " + (arg.index + 1) + "/" + sources().length
       : "";
   notice(
-    action === "import" && arg
+    action === "import" && (arg?.name || arg?.sources)
       ? "Linking originals. If prompted, select " +
           (arg.sources ?? [arg]).map((x) => x.name).join(", ")
       : label + suffix,
@@ -284,10 +298,31 @@ $("language").onchange = () => {
   }
 };
 function autosave() {
+  if (folder) {
+    unsaved = { folder, project: project() };
+    saving ??= saveFolder();
+    return;
+  }
   try {
     localStorage.setItem("autosave", JSON.stringify(project()));
+    localStorage.removeItem("lastProject");
   } catch {
     notice("Autosave full. Use Save as.", true);
+  }
+}
+// Edits in a project folder are written to its project.splice as they happen.
+async function saveFolder() {
+  try {
+    while (unsaved) {
+      const next = unsaved;
+      unsaved = null;
+      await invoke("job", { action: "saveProject", arg: next });
+      localStorage.setItem("lastProject", next.folder);
+    }
+  } catch (error) {
+    notice("Could not save the project. " + error, true);
+  } finally {
+    saving = null;
   }
 }
 function validate(p) {
@@ -334,13 +369,21 @@ function validate(p) {
     apply(p.clips, p.proposals, p.media.duration);
   }
 }
-async function load(p) {
+async function load(p, into = null, recorded = null) {
   if (p) validate(p);
   pause();
-  const info = await job("import", p?.media ?? null);
+  const expected = p?.media ?? recorded;
+  const info = await job(
+    "import",
+    expected || into ? { ...expected, folder: into } : null,
+  );
   if (p && (p.media.duration !== info.duration || p.media.size !== info.size))
     throw Error("Video does not match. Select " + p.media.name);
   media = info;
+  folder = into;
+  recorder.project(folder);
+  showProject();
+  stage("edit");
   feedback("");
   queuedCut = false;
   clips = p?.clips ?? [[0, info.duration]];
@@ -392,11 +435,14 @@ async function load(p) {
       "The saved transcript used another language. Create first cut to transcribe the original audio again.",
     );
 }
-on("choose", () => load());
-on("import", () => load());
-on("append", async () => {
+// A new project has a folder but no video yet. The first import goes there.
+const emptyFolder = () => (media ? null : folder);
+on("choose", () => load(null, emptyFolder()));
+on("import", () => load(null, emptyFolder()));
+on("append", () => append());
+async function append(recorded = null) {
   pause();
-  const added = await job("append");
+  const added = await job("append", recorded && { ...recorded, folder });
   const files = [...sources(), added],
     base = media.duration,
     at = length(clips);
@@ -433,13 +479,123 @@ on("append", async () => {
   notice(
     "Added " + added.name + " · Create first cut to analyze the full timeline.",
   );
-});
+}
 on("save", async () => {
   if (media && (await job("save", project()))) notice("Project saved");
 });
-on("open", async () => load(await job("open")));
-$("resume").hidden = !localStorage.getItem("autosave");
-on("resume", () => load(JSON.parse(localStorage.getItem("autosave"))));
+on("open", async () => openProject(await job("open")));
+$("resume").hidden = !(
+  localStorage.getItem("lastProject") || localStorage.getItem("autosave")
+);
+on("resume", async () => {
+  const last = localStorage.getItem("lastProject");
+  if (last) openProject(await job("reopen", { folder: last }));
+  else load(JSON.parse(localStorage.getItem("autosave")));
+});
+async function openProject(found) {
+  if (found.project?.media || !found.folder)
+    return load(found.project, found.folder);
+  startProject(found.folder);
+}
+// Show an empty project, ready for its first recording.
+function startProject(path) {
+  pause();
+  media = undefined;
+  folder = path;
+  clips = [];
+  words = [];
+  undo = [];
+  redo = [];
+  buffer = [];
+  proposals = [];
+  wave = [];
+  spans = null;
+  vowels = [];
+  hesitations = [];
+  transcriptLanguage = null;
+  active = upcoming = null;
+  t = 0;
+  sel = null;
+  revision++;
+  for (const deck of [v, standby]) {
+    deck.removeAttribute("src");
+    deck.load();
+    deck.mediaKey = null;
+  }
+  $("history").textContent = "";
+  $("empty").hidden = false;
+  feedback("");
+  labelSources();
+  refresh();
+  localStorage.setItem("lastProject", folder);
+  recorder.project(folder);
+  showProject();
+  stage("record");
+  notice("Project folder: " + folder);
+}
+function showProject(form = !folder) {
+  $("projectForm").hidden = !form;
+  $("projectCard").hidden = form;
+  $("projectTitle").textContent = folderName();
+}
+function stage(name) {
+  if (recorder.busy) return;
+  if (name === "record") pause();
+  document.body.dataset.stage = name;
+  localStorage.setItem("stage", name);
+  for (const b of document.querySelectorAll("#rail button"))
+    b.setAttribute("aria-selected", b.dataset.stage === name);
+  recorder.show(name === "record");
+}
+for (const b of document.querySelectorAll("#rail button"))
+  b.onclick = () => stage(b.dataset.stage);
+on("goRecord", () => stage("record"));
+on("newProject", () => {
+  showProject(true);
+  $("projectName").focus();
+});
+$("projectForm").onsubmit = async (e) => {
+  e.preventDefault();
+  if (busy) return notice("Wait for the current job or cancel it.", true);
+  try {
+    if (saving) await saving;
+    const name = $("projectName").value.trim() || stamp();
+    const path = await invoke("job", { action: "newProject", arg: { name } });
+    $("projectName").value = "";
+    startProject(path);
+  } catch (error) {
+    notice(String(error), true);
+    $("devicesNote").textContent = String(error);
+  }
+};
+on("changeRoot", async () => {
+  $("projectRoot").textContent = await invoke("job", {
+    action: "projectsRoot",
+    arg: null,
+  });
+});
+on("showFolder", () => invoke("job", { action: "showFolder", arg: { folder } }));
+const recorder = createRecorder({
+  invoke,
+  convertFileSrc,
+  // The Edit view's status line is hidden while recording is open.
+  notice(text, error) {
+    notice(text, error);
+    if (document.body.dataset.stage === "record")
+      $("devicesNote").textContent = text;
+  },
+  onState(on) {
+    for (const id of ["open", "showFolder"]) $(id).disabled = on;
+    for (const b of document.querySelectorAll("#rail button")) b.disabled = on;
+  },
+  // A project's first recording opens in the editor. Later ones join the end.
+  async onTake({ media: recorded, warning }) {
+    stage("edit");
+    if (media) await append(recorded);
+    else await load(null, folder, recorded);
+    if (warning) feedback(warning, "error");
+  },
+});
 on("export", async () => {
   pause();
   if (!clips.length)
@@ -502,6 +658,10 @@ on("export", async () => {
     if (["quality", "youtube"].includes(preset.value)) preset.value = "standard";
     applyPreset();
   };
+  $("loudness").value = localStorage.getItem("exportLoudness") || "youtube";
+  $("startExport").textContent = folder
+    ? "Export to project folder"
+    : "Choose destination…";
   for (const field of [target, maximum, audio]) {
     field.oninput = () => {
       preset.value = "custom";
@@ -530,7 +690,15 @@ on("startExport", async () => {
   localStorage.setItem("exportTarget", $("targetRate").value);
   localStorage.setItem("exportMax", $("maxRate").value);
   localStorage.setItem("exportAudio", $("audioRate").value);
-  const path = await job("export", { clips, resolution, gpu, rates: exportRates() });
+  localStorage.setItem("exportLoudness", $("loudness").value);
+  const path = await job("export", {
+    clips,
+    resolution,
+    gpu,
+    rates: exportRates(),
+    level: $("loudness").value === "youtube",
+    folder,
+  });
   notice("Exported " + path);
   feedback("Exported " + path);
 });
@@ -1018,6 +1186,7 @@ on("clear", () => {
 document.onkeydown = (e) => {
   // Shortcuts must not edit the timeline behind an open dialog.
   if (document.querySelector("dialog[open]")) return;
+  if (document.body.dataset.stage !== "edit") return;
   if (e.repeat && e.key === " ") {
     e.preventDefault();
     return;
@@ -1238,8 +1407,8 @@ on("download", () => transcribe(true));
 on("transcribe", () => transcribe(false));
 on("captions", async () => {
   // Timed to the edited timeline, so they match the exported video.
-  await job("captions", captions(visibleWords));
-  notice("Captions saved");
+  const path = await job("captions", { text: captions(visibleWords), folder });
+  notice("Captions saved" + (folder ? " to " + path : ""));
 });
 on("analyze", async () => {
   if (busy === "wave") {
@@ -1590,6 +1759,11 @@ $("provider").value = assistants[preferred]
 $("provider").onchange();
 if (preferred !== "offline") checkLogin(true);
 
+invoke("job", { action: "projects", arg: null })
+  .then((path) => ($("projectRoot").textContent = path))
+  .catch(() => {});
+showProject();
+stage(localStorage.getItem("stage") === "edit" ? "edit" : "record");
 invoke("job", { action: "startup", arg: null })
-  .then((project) => project && load(project))
+  .then((found) => found?.project && openProject(found))
   .catch((error) => notice(String(error), true));

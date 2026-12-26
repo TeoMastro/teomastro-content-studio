@@ -31,10 +31,63 @@ const assert = require("node:assert/strict");
     });
     await p.addInitScript(() => {
       let saved;
+      window.calls = [];
       window.__TAURI__ = {
         core: {
-          convertFileSrc: () => "/sample.mp4",
+          convertFileSrc: (name) =>
+            name.startsWith("preview-") ? "/logo.png?" + name : "/sample.mp4",
           invoke: async (_, { action, arg } = {}) => {
+            if (action !== "recorder")
+              window.calls.push({ action, arg: structuredClone(arg) });
+            if (action === "projects") return "C:\\Videos\\studio";
+            if (action === "newProject") return "C:\\Videos\\studio\\" + arg.name;
+            if (action === "devices")
+              return {
+                gpu: true,
+                hotkey: "Ctrl+Shift+F9",
+                displays: [
+                  { display: 0, width: 2560, height: 1440 },
+                  { display: 1, width: 1920, height: 1080 },
+                ],
+                cameras: [
+                  {
+                    name: "Webcam",
+                    id: "cam-1",
+                    modes: [
+                      { width: 3840, height: 2160, fps: 30, codec: true, format: "mjpeg" },
+                      { width: 1920, height: 1080, fps: 30, codec: true, format: "mjpeg" },
+                    ],
+                  },
+                ],
+                mics: [
+                  { name: "Mic A", id: "mic-a" },
+                  { name: "Mic B", id: "mic-b" },
+                ],
+              };
+            if (action === "record") {
+              if (window.failRecord) throw "Camera busy";
+              window.rolling = true;
+              return true;
+            }
+            if (action === "recorder")
+              return window.rolling
+                ? {
+                    recording: {
+                      millis: 2000,
+                      level: -12,
+                      ended: !!window.hotkeyPressed,
+                      error: "",
+                    },
+                  }
+                : { mic: { level: -15, ended: false, error: "" } };
+            if (action === "recordStop") {
+              window.rolling = window.hotkeyPressed = false;
+              return {
+                warning: window.silent ? "The microphone was silent." : "",
+                media: { name: "take.mp4", duration: 4800, width: 2560, height: 1440, size: 9 },
+              };
+            }
+            if (["preview", "saveProject", "showFolder"].includes(action)) return true;
             if (_ === "cancel") {
               window.rejectWorker?.("Cancelled.");
               return;
@@ -67,7 +120,10 @@ const assert = require("node:assert/strict");
               return [{ text: "Welcome", a: 0, b: 500 }];
             if (action === "ask" && window.holdAI)
               await new Promise((resolve) => (window.releaseAI = resolve));
-            if (action === "import" && arg?.duration) return arg;
+            if (["import", "append"].includes(action) && arg?.duration) {
+              delete arg.folder;
+              return arg;
+            }
             if (action === "import" || action === "append")
               return {
                 name: "Sample.mp4",
@@ -96,10 +152,11 @@ const assert = require("node:assert/strict");
               return JSON.parse(arg.reply);
             }
             if (action === "captions") {
-              window.savedCaptions = arg;
+              window.savedCaptions = arg.text;
               return true;
             }
-            if (action === "open") return window.testProject ?? saved;
+            if (action === "open") 
+              return { project: window.testProject ?? saved, folder: window.testFolder ?? null };
             if (action === "status")
               return localStorage.getItem("mockLogin") || "Ready";
             if (action === "ask")
@@ -113,6 +170,94 @@ const assert = require("node:assert/strict");
     });
     await p.goto("http://editor.test/");
     const click = (id) => p.click("#" + id, { timeout: 3500 });
+    const goto = (name) => p.click(`#rail [data-stage=${name}]`, { timeout: 3500 });
+    const last = (action) =>
+      p.evaluate((a) => window.calls.findLast((c) => c.action === a)?.arg, action);
+    // Recording starts with a project. No device is touched before that.
+    assert.equal(await p.isVisible("#recordView"), true);
+    assert.equal(await p.isDisabled("#record"), true);
+    assert.equal(await last("devices"), undefined);
+    assert.match(await p.innerText("#projectRoot"), /studio/);
+    await p.fill("#projectName", "My video");
+    await click("createProject");
+    await p.waitForFunction(() => !document.querySelector("#record").disabled, null, { timeout: 3500 });
+    assert.equal(await p.innerText("#projectTitle"), "My video");
+    let sent = await last("preview");
+    assert.equal(sent.screen.width, 2560);
+    assert.equal(sent.camera, null);
+    assert.equal(sent.mic.device, "mic-a");
+    await p.check("#cameraOn");
+    assert.equal(await p.inputValue("#cameraMode"), "1920x1080@30");
+    await p.selectOption("#micSource", "mic-b");
+    await p.selectOption("#screenQuality", "14");
+    await p.selectOption("#cameraQuality", "23");
+    // In its default corner the camera grows from the opposite corner.
+    const sized = () => p.locator("#cameraBox").boundingBox();
+    const before = await sized();
+    await p.mouse.move(before.x + 5, before.y + 5);
+    await p.mouse.down();
+    await p.mouse.move(before.x - 95, before.y - 50, { steps: 3 });
+    await p.mouse.up();
+    const after = await sized();
+    assert.ok(after.width > before.width + 80);
+    assert.ok(Math.abs(after.x + after.width - before.x - before.width) < 2);
+    await p.locator("#cameraSize").fill("30");
+    assert.equal(await p.innerText("#cameraSizeText"), "30%");
+    // Drag the camera to the top left. It stops at the edge of the canvas.
+    const cam = await p.locator("#cameraBox").boundingBox();
+    await p.mouse.move(cam.x + 20, cam.y + 20);
+    await p.mouse.down();
+    await p.mouse.move(cam.x - 2000, cam.y - 2000);
+    await p.mouse.up();
+    // A failed start returns to the setup.
+    await p.evaluate(() => (window.failRecord = true));
+    await click("record");
+    await p.getByText("Camera busy").first().waitFor({ timeout: 2000 });
+    assert.match(await p.innerText("#record"), /Record/);
+    await p.evaluate(() => (window.failRecord = false));
+    await p.locator("#screenShot.ready").waitFor({ timeout: 2000 });
+    await p.screenshot({ path: ".test/record.png" });
+    await click("record");
+    await p.getByText("Stop", { exact: false }).first().waitFor({ timeout: 2000 });
+    sent = await last("record");
+    assert.equal(sent.folder, "C:\\Videos\\studio\\My video");
+    assert.deepEqual([sent.setup.camera.x, sent.setup.camera.y], [0, 0]);
+    assert.deepEqual(
+      [sent.setup.screen.quality, sent.setup.camera.quality, sent.setup.mic.device, sent.setup.mic.noise, sent.setup.camera.w],
+      [14, 23, "mic-b", 2, 0.3],
+    );
+    await p.waitForFunction(() => document.querySelector("#elapsed").textContent === "00:00:02");
+    assert.equal(await p.isDisabled("#rail [data-stage=edit]"), true);
+    await click("record");
+    // The take opens in the editor and the edit is saved in the folder.
+    await p.waitForFunction(() => /1 clips.*04.800/.test(document.querySelector("#summary").textContent), null, { timeout: 3500 });
+    assert.equal(await p.isVisible("main"), true);
+    await p.waitForFunction(() => window.calls.some((c) => c.action === "saveProject"));
+    sent = await last("saveProject");
+    assert.equal(sent.project.media.name, "take.mp4");
+    assert.equal(sent.project.media.folder, undefined);
+    assert.equal(await p.evaluate(() => localStorage.getItem("autosave")), null);
+    // A second take, stopped with the hotkey, joins the end.
+    await p.waitForFunction(() => !document.querySelector("#export").disabled);
+    await goto("record");
+    await click("record");
+    await p.waitForFunction(() => document.querySelector("#record").textContent.includes("Stop"));
+    await p.evaluate(() => { window.silent = true; window.hotkeyPressed = true; });
+    await p.waitForFunction(() => /2 clips.*09.600/.test(document.querySelector("#summary").textContent), null, { timeout: 3500 });
+    await p.getByText("The microphone was silent.").first().waitFor({ timeout: 2000 });
+    await click("export");
+    assert.match(await p.innerText("#startExport"), /project folder/);
+    await click("startExport");
+    assert.equal((await last("export")).folder, "C:\\Videos\\studio\\My video");
+    // Leaving the Record view releases the camera and microphone.
+    assert.deepEqual(await last("preview"), {});
+    await p.evaluate(() => {
+      const stage = localStorage.getItem("stage");
+      localStorage.clear();
+      localStorage.setItem("stage", stage);
+    });
+    await p.reload();
+    assert.equal(await p.isVisible("main"), true);
     await p.waitForFunction(() =>
       document.querySelector("#connect").textContent.includes("Codex"),
     );
@@ -156,6 +301,7 @@ const assert = require("node:assert/strict");
     assert.match(await p.innerText("#outputSpec"), /3840 × 2160/);
     await click("startExport");
     assert.equal(await p.evaluate(() => window.exported.resolution), 2160);
+    assert.equal(await p.evaluate(() => window.exported.level), true);
     assert.deepEqual(await p.evaluate(() => window.exported.rates),
       { target: 20000, maximum: 25000, audio: 192 });
     await p.evaluate(() => (window.noGPU = true));

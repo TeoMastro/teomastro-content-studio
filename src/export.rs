@@ -36,6 +36,40 @@ pub fn nvenc() -> bool {
     run(encoder.args(["-f", "null", "-"]), "", 15).is_ok()
 }
 
+/// YouTube turns louder videos down to this and leaves quiet ones quiet.
+const LOUDNESS: f64 = -14.;
+
+/// Filters that bring the joined sound to YouTube's loudness. The limiter
+/// lowers claps and other peaks, so the result is measured and corrected.
+pub fn leveling(inputs: &Command, sound: &str) -> Res<String> {
+    let chain = |gain: f64| {
+        format!("volume={gain:.2}dB:precision=float,alimiter=limit=0.8:attack=5:release=60:level=false:latency=1")
+    };
+    let mut gain = 0.;
+    for pass in 0..3 {
+        let step = if pass == 0 { "anull".into() } else { chain(gain) };
+        let mut script = tempfile::NamedTempFile::new().map_err(err)?;
+        write!(
+            script,
+            "{sound},{step},ebur128=metadata=1,ametadata=print:key=lavfi.r128.I:file=-[a]"
+        )
+        .map_err(err)?;
+        let mut c = cmd(inputs.get_program());
+        c.args(inputs.get_args()).arg("-filter_complex_script").arg(script.path());
+        let out = run(c.args(["-map", "[a]", "-f", "null", "-"]), "", 3600)?;
+        let measured = String::from_utf8_lossy(&out)
+            .lines()
+            .rev()
+            .find_map(|l| l.strip_prefix("lavfi.r128.I=")?.trim().parse::<f64>().ok());
+        // -70 is the bottom of the scale: silence, or too short to measure.
+        let Some(loudness) = measured.filter(|l| l.is_finite() && *l > -69.) else {
+            return Ok("anull".into());
+        };
+        gain = (gain + LOUDNESS - loudness).clamp(-20., 35.);
+    }
+    Ok(chain(gain))
+}
+
 #[derive(serde::Serialize)]
 pub struct Plan {
     pub height: u64,

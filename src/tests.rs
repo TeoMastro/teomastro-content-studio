@@ -244,6 +244,7 @@ fn nvenc_upload() {
         2160,
         true,
         Some(export::Bitrates { target: 20000, maximum: 25000, audio: 192 }),
+        true,
     )
     .unwrap();
     let info = probe(out).unwrap();
@@ -297,4 +298,88 @@ fn portrait_recording_keeps_its_shape() {
     render(&[turned], &[[0, 1500]], &out).unwrap();
     let made = probe(&out).unwrap();
     assert_eq!((&made["width"], &made["height"]), (&json!(270), &json!(480)));
+}
+
+#[test]
+fn project_folders() {
+    let root = tempfile::tempdir().unwrap();
+    assert_eq!(project::clean("  Τι είναι: MCP?  "), "Τι είναι MCP");
+    assert_eq!(project::clean("../.."), "");
+    assert!(project::create(root.path(), " ?? ").is_err());
+    let first = project::create(root.path(), "My video").unwrap();
+    let second = project::create(root.path(), "My video").unwrap();
+    assert_eq!(second.file_name().unwrap(), "My video 2");
+    assert!(first.join("recordings").is_dir());
+    assert!(project::trusted(first.to_str().unwrap()).is_ok());
+    assert!(project::trusted(root.path().to_str().unwrap()).is_err());
+    // Outputs land in the folder and never replace an earlier one.
+    let folder = json!(first);
+    for name in ["My video.sbv", "My video 2.sbv"] {
+        work("captions", json!({"text":"Hi","folder":folder})).unwrap();
+        assert!(first.join("captions").join(name).exists());
+    }
+    assert!(work("captions", json!({"text":"Hi","folder":root.path()})).is_err());
+    // A recording is found inside its folder without a file dialog.
+    run(
+        cmd("ffmpeg")
+            .args(["-v", "error", "-f", "lavfi", "-i", "color=red:size=64x64:duration=1"])
+            .args(["-f", "lavfi", "-i", "sine=duration=1"])
+            .arg(first.join("recordings/take.mp4")),
+        "",
+        30,
+    )
+    .unwrap();
+    let info = probe(&first.join("recordings/take.mp4")).unwrap();
+    let (path, _) = select_source(&info, Some(&first)).unwrap();
+    assert_eq!(path, first.join("recordings/take.mp4"));
+}
+
+#[test]
+fn quiet_and_loud_exports_match() {
+    let dir = tempfile::tempdir().unwrap();
+    let loudness = |p: &Path| -> f64 {
+        let out = run(
+            cmd("ffmpeg").args(["-v", "error", "-i"]).arg(p).args([
+                "-vn", "-af", "ebur128=metadata=1,ametadata=print:key=lavfi.r128.I:file=-", "-f", "null", "-",
+            ]),
+            "",
+            30,
+        )
+        .unwrap();
+        let text = String::from_utf8(out).unwrap();
+        text.lines().rev().find_map(|l| l.strip_prefix("lavfi.r128.I=")).unwrap().trim().parse().unwrap()
+    };
+    // Bursts with one clap that is far louder, as in a real recording.
+    for volume in ["0.03", "0.5"] {
+        let source = dir.path().join(format!("{volume}.mp4"));
+        run(
+            cmd("ffmpeg")
+                .args(["-v", "error", "-f", "lavfi", "-i", "color=red:size=64x64:duration=6"])
+                .args(["-f", "lavfi", "-i"])
+                .arg(format!("aevalsrc='if(between(t,2,2.02),0.9,{volume}*gt(sin(2*PI*2*t),-0.5))*sin(2*PI*440*t)':s=48000:d=6"))
+                .arg(&source),
+            "",
+            30,
+        )
+        .unwrap();
+        let out = dir.path().join("out.mp4");
+        for clips in [vec![[0, 6000]], vec![[3000, 6000], [0, 2500]]] {
+            render_with(std::slice::from_ref(&source), &clips, &out, 0, false, None, true).unwrap();
+            let got = loudness(&out);
+            assert!((got + 14.).abs() < 1., "{volume} became {got}");
+        }
+    }
+    // Silence stays silence.
+    let source = dir.path().join("silent.mp4");
+    run(
+        cmd("ffmpeg")
+            .args(["-v", "error", "-f", "lavfi", "-i", "color=red:size=64x64:duration=2"])
+            .args(["-f", "lavfi", "-i", "anullsrc", "-t", "2"])
+            .arg(&source),
+        "",
+        30,
+    )
+    .unwrap();
+    let out = dir.path().join("quiet.mp4");
+    render_with(&[source], &[[0, 2000]], &out, 0, false, None, true).unwrap();
 }

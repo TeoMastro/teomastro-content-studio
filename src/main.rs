@@ -14,6 +14,8 @@ use std::{
 use tauri::http::{Request, Response};
 mod assistant;
 mod export;
+mod project;
+mod record;
 type Res<T> = Result<T, String>;
 static MEDIA: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 static PROGRESS: Mutex<Option<PathBuf>> = Mutex::new(None);
@@ -139,31 +141,43 @@ fn pick(kind: &str) -> Res<PathBuf> {
         "save" => ("splice", true),
         "export" => ("mp4", true),
         "captions" => ("sbv", true),
+        "folder" => ("folder", false),
         _ => ("mp4", false),
     };
     // YouTube names these files .sbv. The same text can be saved as .txt.
     let also = if kind == "captions" { "txt" } else { ext };
     #[cfg(windows)]
-    let mut c = {
+    let c = {
         let mut filter = format!("{ext} files|*.{ext}");
         if also != ext {
             filter += &format!("|{also} files|*.{also}");
         }
         let mut c = cmd("powershell.exe");
         let mode = if save { "Save" } else { "Open" };
+        if kind == "folder" {
+            c.args(["-NoProfile","-STA","-Command",r#"[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; $d=New-Object Windows.Forms.FolderBrowserDialog; if($d.ShowDialog() -eq 'OK'){[Console]::Write($d.SelectedPath)}"#]);
+            return picked(c, kind, ext, also, save);
+        }
         c.args(["-NoProfile","-STA","-Command",&format!(r#"[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; $d=New-Object Windows.Forms.{mode}FileDialog; $d.Filter='{filter}'; $d.DefaultExt='{ext}'; if($d.ShowDialog() -eq 'OK'){{[Console]::Write($d.FileName)}}"#)]);
         c
     };
     #[cfg(not(windows))]
-    let mut c = {
+    let c = {
         let mut c = cmd("zenity");
-        c.arg("--file-selection")
-            .arg(format!("--file-filter=*.{ext} *.{also}"));
+        c.arg("--file-selection");
+        if kind == "folder" {
+            c.arg("--directory");
+        } else {
+            c.arg(format!("--file-filter=*.{ext} *.{also}"));
+        }
         if save {
             c.args(["--save", "--confirm-overwrite"]);
         }
         c
     };
+    picked(c, kind, ext, also, save)
+}
+fn picked(mut c: Command, kind: &str, ext: &str, also: &str, save: bool) -> Res<PathBuf> {
     let s = c.output().map_err(err)?;
     if !s.status.success() && !s.stderr.is_empty() {
         return Err(format!(
@@ -174,6 +188,7 @@ fn pick(kind: &str) -> Res<PathBuf> {
     if s.stdout.is_empty() {
         return Err(match kind {
             "open" => "Project opening cancelled. Choose a .splice project.",
+            "folder" => "Folder selection cancelled.",
             "video" => "Video selection cancelled. Choose an original MP4.",
             _ => "Save cancelled.",
         }
@@ -201,6 +216,15 @@ fn source(index: usize) -> Res<PathBuf> {
         .ok_or("Import a video first".into())
 }
 fn stream(req: Request<Vec<u8>>) -> Res<Response<Vec<u8>>> {
+    if let Some(name) = req.uri().path().split("preview-").nth(1) {
+        let jpeg = record::frame(name.split('-').next().unwrap_or(""))
+            .ok_or("No preview frame yet")?;
+        return Response::builder()
+            .header("Content-Type", "image/jpeg")
+            .header("Cache-Control", "no-store")
+            .body(jpeg)
+            .map_err(err);
+    }
     let index = req
         .uri()
         .path()
@@ -326,7 +350,7 @@ fn timeline_expr(ranges: &[(u64, u64, u64)], time: &str, shift: bool) -> String 
 
 #[cfg(test)]
 fn render(paths: &[PathBuf], clips: &[[u64; 2]], dest: &Path) -> Res<()> {
-    render_with(paths, clips, dest, 0, false, None)
+    render_with(paths, clips, dest, 0, false, None, false)
 }
 fn render_with(
     paths: &[PathBuf],
@@ -335,11 +359,14 @@ fn render_with(
     resolution: u64,
     gpu: bool,
     rates: Option<export::Bitrates>,
+    level: bool,
 ) -> Res<()> {
     let mut sources = vec![];
     let mut duration = 0;
     let mut encoder = cmd("ffmpeg");
     encoder.args(["-v", "error", "-y"]);
+    let mut meter = cmd("ffmpeg");
+    meter.args(["-v", "error"]);
     for path in paths {
         if dest.exists() && dest.canonicalize().map_err(err)? == path.canonicalize().map_err(err)? {
             return Err("Choose an output different from every source video.".into());
@@ -349,6 +376,7 @@ fn render_with(
         sources.push((duration, end, info));
         duration = end;
         encoder.arg("-i").arg(path);
+        meter.arg("-vn").arg("-i").arg(path);
     }
     if clips.is_empty() || clips.len() > 5000 || clips.iter().any(|[a, b]| a >= b || *b > duration)
     {
@@ -360,6 +388,9 @@ fn render_with(
         .map_err(err)?;
     let mut graph = String::new();
     let mut inputs = String::new();
+    // The sound is kept apart so its loudness can be measured on its own.
+    let mut sound = String::new();
+    let mut tracks = String::new();
     let mut i = 0;
     let plan = export::Plan::new(&sources[0].2, resolution)?;
     let w = sources[0].2["width"]
@@ -395,8 +426,10 @@ fn render_with(
             let shift = timeline_expr(&ranges, "round(T*1000)", true);
             // Shift by absolute removed time, not a rounded number of video
             // frames per join. Audio packets are exactly one millisecond.
-            graph+=&format!("[{src}:v:0]select='{select}',setpts='PTS-({shift})/1000/TB',setpts=PTS-STARTPTS{video}[v{i}];[{src}:a:0]aresample=48000,aformat=channel_layouts=stereo,asetnsamples=n=48:p=0,aselect='{select}',asetpts=N/SR/TB[a{i}];");
+            graph+=&format!("[{src}:v:0]select='{select}',setpts='PTS-({shift})/1000/TB',setpts=PTS-STARTPTS{video}[v{i}];");
+            sound += &format!("[{src}:a:0]aresample=48000,aformat=channel_layouts=stereo,asetnsamples=n=48:p=0,aselect='{select}',asetpts=N/SR/TB[a{i}];");
             inputs += &format!("[v{i}][a{i}]");
+            tracks += &format!("[a{i}]");
             i += 1;
         }
     } else {
@@ -407,15 +440,24 @@ fn render_with(
                 }
                 let a = (start.max(left) - left) as f64 / 1000.;
                 let b = (end.min(right) - left) as f64 / 1000.;
-                graph+=&format!("[{src}:v:0]trim={a}:{b},setpts=PTS-STARTPTS{video}[v{i}];[{src}:a:0]atrim={a}:{b},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo[a{i}];");
+                graph+=&format!("[{src}:v:0]trim={a}:{b},setpts=PTS-STARTPTS{video}[v{i}];");
+                sound += &format!("[{src}:a:0]atrim={a}:{b},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo[a{i}];");
                 inputs += &format!("[v{i}][a{i}]");
+                tracks += &format!("[a{i}]");
                 i += 1;
             }
         }
     }
     let duration = clips.iter().map(|[a, b]| b - a).sum::<u64>() as f64 / 1000.;
+    let leveling = if level {
+        let joined = format!("{sound}{tracks}concat=n={i}:v=0:a=1");
+        export::leveling(&meter, &joined)?
+    } else {
+        "anull".into()
+    };
+    graph += &sound;
     graph += &format!(
-        "{inputs}concat=n={}:v=1:a=1[raw][a];[raw]fps={},trim=duration={duration},scale={}:{}:flags=lanczos,setsar=1[v]",
+        "{inputs}concat=n={}:v=1:a=1[raw][mix];[mix]{leveling}[a];[raw]fps={},trim=duration={duration},scale={}:{}:flags=lanczos,setsar=1[v]",
         i, plan.rate, plan.width, plan.height
     );
     let mut script = tempfile::NamedTempFile::new().map_err(err)?;
@@ -524,8 +566,12 @@ fn resolve(expected: &Value, paths: &[PathBuf]) -> Option<(PathBuf, Value)> {
     let info = probe(path).ok()?;
     (info["duration"] == expected["duration"]).then(|| (path.clone(), info))
 }
-fn select_source(expected: &Value) -> Res<(PathBuf, Value)> {
+fn select_source(expected: &Value, folder: Option<&Path>) -> Res<(PathBuf, Value)> {
     if !expected.is_null() {
+        // A project folder carries its own recordings, so it can be moved.
+        if let Some(found) = folder.and_then(|f| resolve(expected, &project::recordings(f))) {
+            return Ok(found);
+        }
         if let Some(found) = resolve(expected, &known_sources()) {
             return Ok(found);
         }
@@ -561,7 +607,11 @@ fn startup_project(path: Option<PathBuf>) -> Res<Value> {
         _ => Ok(Value::Null),
     }
 }
-fn work(action: &str, arg: Value) -> Res<Value> {
+fn work(action: &str, mut arg: Value) -> Res<Value> {
+    let folder = match arg.as_object_mut().and_then(|o| o.remove("folder")) {
+        Some(Value::String(path)) => Some(project::trusted(&path)?),
+        _ => None,
+    };
     let index = arg["index"].as_u64().unwrap_or(0) as usize;
     match action {
         #[cfg(feature = "smoke")]
@@ -577,7 +627,7 @@ fn work(action: &str, arg: Value) -> Res<Value> {
                 let mut paths = Vec::new();
                 let mut total = 0;
                 for item in expected {
-                    let (p, info) = select_source(item)?;
+                    let (p, info) = select_source(item, folder.as_deref())?;
                     paths.push(p);
                     total += info["duration"].as_u64().unwrap();
                 }
@@ -587,7 +637,8 @@ fn work(action: &str, arg: Value) -> Res<Value> {
                 *MEDIA.lock().unwrap() = paths;
                 return Ok(arg);
             }
-            let (p, info) = select_source(&arg)?;
+            let expected = if arg["name"].is_null() { Value::Null } else { arg };
+            let (p, info) = select_source(&expected, folder.as_deref())?;
             if action == "append" {
                 MEDIA.lock().unwrap().push(p)
             } else {
@@ -595,8 +646,15 @@ fn work(action: &str, arg: Value) -> Res<Value> {
             }
             Ok(info)
         }
-        "startup" => startup_project(std::env::args_os().nth(1).map(PathBuf::from)),
-        "open" => read_project(&pick("open")?),
+        "startup" => {
+            let path = std::env::args_os().nth(1).map(PathBuf::from);
+            let project = startup_project(path.clone())?;
+            Ok(json!({"project":project,"folder":path.and_then(|p| project::adopt(&p))}))
+        }
+        "open" => {
+            let path = pick("open")?;
+            Ok(json!({"project":read_project(&path)?,"folder":project::adopt(&path)}))
+        }
         "save" => {
             let path = pick("save")?;
             let mut out = tempfile::NamedTempFile::new_in(path.parent().unwrap()).map_err(err)?;
@@ -605,12 +663,15 @@ fn work(action: &str, arg: Value) -> Res<Value> {
             Ok(json!(true))
         }
         "captions" => {
-            let text = arg.as_str().ok_or("Missing captions")?;
-            let path = pick("captions")?;
+            let text = arg["text"].as_str().ok_or("Missing captions")?;
+            let path = match &folder {
+                Some(f) => project::output(f, "captions", "sbv")?,
+                None => pick("captions")?,
+            };
             let mut out = tempfile::NamedTempFile::new_in(path.parent().unwrap()).map_err(err)?;
             out.write_all(text.as_bytes()).map_err(err)?;
-            out.persist(path).map_err(err)?;
-            Ok(json!(true))
+            out.persist(&path).map_err(err)?;
+            Ok(json!(path))
         }
         "wave" => {
             let data = run(
@@ -641,7 +702,10 @@ fn work(action: &str, arg: Value) -> Res<Value> {
             let rates = serde_json::from_value::<export::Bitrates>(arg["rates"].clone())
                 .map_err(err)?.validate()?;
             let paths = MEDIA.lock().unwrap().clone();
-            let dest = pick("export")?;
+            let dest = match &folder {
+                Some(f) => project::output(f, "exports", "mp4")?,
+                None => pick("export")?,
+            };
             render_with(
                 &paths,
                 &serde_json::from_value::<Vec<[u64; 2]>>(arg["clips"].clone()).map_err(err)?,
@@ -649,6 +713,7 @@ fn work(action: &str, arg: Value) -> Res<Value> {
                 arg["resolution"].as_u64().ok_or("Missing resolution")?,
                 arg["gpu"].as_bool().ok_or("Missing encoder")?,
                 Some(rates),
+                arg["level"] == true,
             )?;
             Ok(json!(dest))
         }
@@ -658,7 +723,7 @@ fn work(action: &str, arg: Value) -> Res<Value> {
     }
 }
 #[tauri::command]
-async fn job(action: String, arg: Value) -> Res<Value> {
+async fn job(app: tauri::AppHandle, action: String, arg: Value) -> Res<Value> {
     if action == "progress" {
         let percent = PROGRESS
             .lock()
@@ -667,6 +732,18 @@ async fn job(action: String, arg: Value) -> Res<Value> {
             .and_then(|p| fs::read_to_string(p).ok())
             .and_then(|s| s.parse::<u8>().ok());
         return Ok(json!(percent));
+    }
+    // Recording and folder saves must work whatever else is running.
+    if project::ACTIONS.contains(&action.as_str()) || record::ACTIONS.contains(&action.as_str()) {
+        return tauri::async_runtime::spawn_blocking(move || {
+            if project::ACTIONS.contains(&action.as_str()) {
+                project::handle(&app, &action, arg)
+            } else {
+                record::handle(&app, &action, arg)
+            }
+        })
+        .await
+        .map_err(err)?;
     }
     // Login checks do not touch media or the cancellable processing job.
     if action == "status" {
@@ -712,6 +789,7 @@ fn main() {
     };
     app.on_window_event(|_, event| {
         if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+            record::shutdown();
             cancel();
             for _ in 0..25 {
                 if !BUSY.load(Ordering::SeqCst) {

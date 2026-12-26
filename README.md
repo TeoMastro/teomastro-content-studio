@@ -2,13 +2,35 @@
 
 An open source desktop studio for video creators, built with Rust, Tauri 2 and browser-native JavaScript modules. Media processing runs on your computer.
 
-**Today:** import recordings, clean up pauses, fillers and retakes, edit on a timeline, ask an AI assistant about a cut, and export an MP4.
+**Today:** record your screen, camera and microphone or import recordings, clean up pauses, fillers and retakes, edit on a timeline, ask an AI assistant about a cut, and export an MP4.
 
-**Planned:** grow into a content harness that covers the steps around the edit too, starting with thumbnails. These features are not in the app yet.
+**Planned:** grow into a content harness where every video is a project folder and each step adds its files there. Thumbnails, titles and descriptions come next. They are not in the app yet.
 
 There are no prebuilt downloads yet, so [build it from source](#build-from-source). Run the app from inside the repository so it can find the Python environment. The executable embeds the UI. FFmpeg, Python and the speech model are separate dependencies.
 
-## Try it
+## Record
+
+Recording needs Windows and FFmpeg 7.1 or newer.
+
+1. Open **Record** on the left, name the project and choose **Create project**. This makes a folder in Videos\teomastro content studio, or in a location you pick with **Change**.
+2. Turn on your screen, camera and microphone. Each has its own device and quality settings. The canvas shows what will be recorded. Drag the camera to move it, or drag any corner to resize it. **Noise reduction** lowers rumble, hum and hiss. It learns your room while the Record page is open, so stay quiet for a few seconds first. Choose Light or Off if it makes your voice sound thin. Speak and check that the level reaches green.
+3. Choose **Record**. The app hides itself and stays out of the recording. Press **Ctrl+Shift+F9** or reopen the app to stop. The recording opens in **Edit**.
+4. Edit as below. Changes save to the project folder as you work. **Export MP4** and captions go there too. Another recording in the same project joins the end of the timeline.
+
+| In the project folder | Contents |
+| --- | --- |
+| project.splice | Timeline, transcript and undo history |
+| recordings | The full recording, plus a separate file with only the camera |
+| exports | Finished videos |
+| captions | YouTube captions |
+
+**Quiet recording?** Export raises it to YouTube's level, −14 LUFS. Choose **Keep original** under Loudness to turn this off.
+
+**Recording at 1440p for a 4K video?** Keep Size on **Same as display** and choose 2160p when you export. Recording larger than the display adds no detail.
+
+Cameras deliver pictures a little late. **Lag** under Camera makes up for it. To check it, clap on camera, then raise Lag if your hands meet after the sound and lower it if they meet before. Computer sound is not recorded yet. The camera's position is part of the main recording and cannot be moved afterwards, but the camera file stays clean. If Windows interrupts the screen capture, for example with an administrator prompt, the picture freezes until it returns while sound and camera continue.
+
+## Edit
 
 1. Open teomastro content studio. It checks for a Codex ChatGPT login on first launch and remembers your chosen assistant. Use the top-right assistant button to switch assistant or billing, recheck a session or select **Continue without AI**. Local mode stays selected across restarts.
 2. Choose **Import video** for the first H.264/AAC MP4. Use **Add clip** for each subsequent recording. Import starts a new timeline. Append keeps the current cuts and adds the new recording at the end. Use **Create first cut** again to refresh the transcript across clips.
@@ -81,8 +103,9 @@ When connected to a CLI, Create first cut sends the transcript in three-minute s
 ## Tests
 
 - `cargo test --locked` exercises FFmpeg export, byte-range serving, audio/video duration and assistant validation.
-- `node --test tests/edit.test.mjs` covers the edit model.
-- `python tests/fixture.py` generates the synthetic sample using FFmpeg with flite. Then `cargo test --locked -- --include-ignored` also exercises the cached model and installed CLI status checks.
+- `node --test tests/edit.test.mjs tests/record.test.mjs` covers the edit model and the recording setup.
+- `cargo test records_and_exports -- --ignored --nocapture` records your real screen, camera and microphone for a few seconds, then exports at 4K.
+- `python tests/fixture.py` generates the synthetic sample using FFmpeg with flite. Then `cargo test --locked -- --include-ignored` also exercises the cached model and installed CLI status checks, and makes the real recording described above.
 - With Playwright installed and CHROME pointing to an H.264-capable Chrome executable, `node tests/ui.cjs` tests the browser UI with simulated Tauri commands and real video playback.
 - `cargo run --features smoke` uses a hidden test window and writes .test/report.json when the WebView runs successfully. Rebuild without the feature for ordinary use.
 
@@ -92,7 +115,9 @@ Playback prepares the next cut on a second video decoder. Very short clips and s
 
 ## Contributing
 
-Issues and pull requests are welcome. For a larger feature, open an issue first so the approach can be agreed. Run the tests above before sending a change, and do not commit recordings, `.splice` projects or `sources.local.json`, since they can contain private speech and file paths.
+[AGENTS.md](AGENTS.md) explains the code layout, for people and coding agents.
+
+Issues and pull requests are welcome. For a larger feature, open an issue first so the approach can be agreed. Run the tests above before sending a change, and do not commit recordings, `.splice` projects, `sources.local.json` or `settings.local.json`, since they can contain private speech and file paths.
 
 ## License
 

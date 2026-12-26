@@ -1,0 +1,77 @@
+# teomastro content studio
+
+Desktop app for making spoken videos: record, edit, export. It is growing into a content harness, where each video is a project folder and every step reads from and writes to that folder.
+
+Stack: Rust and Tauri 2, plain JavaScript modules, FFmpeg, and Python for speech. There is no frontend build and no npm install. The UI in `ui/` is embedded in the executable, so rebuild after changing it.
+
+## Map
+
+| Path | Role |
+| --- | --- |
+| `src/main.rs` | Commands, media server, waveform, export rendering |
+| `src/project.rs` | Project folders, where outputs go |
+| `src/record.rs` | Screen, camera and microphone capture |
+| `src/export.rs` | Export sizes, bitrates and encoder settings |
+| `src/assistant.rs` | Codex and Claude CLIs, copy and paste mode |
+| `speech.py` | Whisper transcription and pause detection |
+| `ui/app.mjs` | Editor, stages, project loading and saving |
+| `ui/record.mjs` | Record view |
+| `ui/edit.mjs` | Pure timeline functions, no DOM |
+| `skills/splice-dialogue/` | Instructions the app gives to the editing assistant. Not for coding agents. |
+
+## Project folders
+
+```
+<projects root>/<project name>/
+  project.splice    timeline, transcript, suggestions, undo history (JSON)
+  recordings/       <date time>.mp4, and "<date time> camera.mp4" with the camera alone
+  exports/          finished videos
+  captions/         .sbv files
+```
+
+- Times in `project.splice` are integer milliseconds. `clips` are `[start, end]` ranges in source time.
+- Never modify or delete anything in `recordings/`.
+- A new step gets its own output folder through `project::output`, which never replaces an existing file.
+- The page may only name folders in `project::trusted`. Project files hold video names and sizes, never paths, because a project may come from someone else.
+
+## Adding a step
+
+1. Add a tab in `#rail` and a view in `ui/index.html`, with its logic in its own `ui/<step>.mjs`.
+2. Add the command in Rust. Pass `folder` and write to `project::output(folder, "<step>", ext)`.
+3. Add a stage to the workflow in `tests/ui.cjs`.
+
+Add steps one at a time, when asked for. Do not add placeholder tabs.
+
+## Recording pipeline
+
+Read the comment at the top of `src/record.rs` before changing it. These were measured, and the obvious alternatives fail:
+
+- The screen grabber is its own process. In one process, FFmpeg pauses it while it waits for other inputs, and a 60 fps capture fell to about 17 fps.
+- DirectShow timestamps follow `timeGetTime`, not the performance counter. Using arrival time instead put silent gaps in the audio.
+- Recordings use no B-frames. The hybrid MP4 cannot offset their delay, which put the picture 50 to 100 ms behind the sound.
+- FFmpeg's `afftdn` delays sound by 25 ms without reporting it. `NOISE_DELAY` corrects this. Measure again if you change the filter. It also only removes noise near the level in `nf`, so that value is learned from the preview. RNNoise (`arnndn`) was tried on a real recording and removed less noise from this quiet signal.
+- Stop the compositor first and let the grabber run until it ends. The other way round, the last half second drops to the camera's frame rate.
+- The stop hotkey polls the key state. Hotkeys from `RegisterHotKey` do not arrive while some games have the focus.
+- Colors are converted to BT.709 before encoding. NVENC converts RGB with BT.601 whatever the tags say.
+
+## Checks
+
+Run what your change touches, and all of the first three before finishing.
+
+```
+cargo test --locked
+node --test tests/edit.test.mjs tests/record.test.mjs
+node tests/ui.cjs
+cargo test records_and_exports -- --ignored --nocapture
+```
+
+- `tests/ui.cjs` needs Playwright, `CHROME` set to a Chrome executable, and `.test/sample.mp4` from `python tests/fixture.py`. It mocks the Rust side, so add new commands to its mock.
+- The last command records the real screen, camera and microphone for a few seconds into `.test/`. Ask the user before running it.
+
+## Rules
+
+- Media stays on the user's computer. Only transcript text goes to an assistant, and only when the user asks.
+- Never read, store or log API keys. Never switch between plan and API billing.
+- Do not commit recordings, `.splice` files, `sources.local.json` or `settings.local.json`.
+- OBS Studio is a good reference for behavior, but it is GPL and this project is MIT. Do not copy its code.
+- Keep interface text and docs short, in plain words. Update `README.md` when behavior changes.
