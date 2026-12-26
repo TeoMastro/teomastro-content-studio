@@ -85,6 +85,8 @@ Issues and pull requests are welcome. For a larger feature, open an issue first 
 
 ## License
 
-[MIT](LICENSE) © 2026 Theodoros Mastromanolis.
+The code is [MIT](LICENSE) licensed, © 2026 Theodoros Mastromanolis.
+
+The teomastro name and logo are **not** covered by the MIT license, and all rights to them are reserved. If you publish your own version, use your own name and logo. See [TRADEMARKS.md](TRADEMARKS.md).
 
 The bundled Inter and Urbanist fonts are under the SIL Open Font License 1.1. Their license texts are in [ui/fonts](ui/fonts). FFmpeg, Python packages, the speech model and the assistant CLIs are installed separately and have their own licenses.
