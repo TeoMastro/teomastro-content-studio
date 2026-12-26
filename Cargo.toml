@@ -1,7 +1,9 @@
 [package]
-name="splice-desk"
+name="teomastro-content-studio"
 version="0.1.6"
 edition="2021"
+description="Open source desktop studio for editing and exporting spoken videos"
+license="MIT"
 [build-dependencies]
 tauri-build="2"
 [dependencies]

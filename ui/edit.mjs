@@ -39,6 +39,48 @@ export function mapped(c, words) {
   }
   return out;
 }
+const stamp = (ms) => {
+  const pad = (n, size = 2) => String(n).padStart(size, "0");
+  return (
+    Math.floor(ms / 3600000) +
+    ":" +
+    pad(Math.floor(ms / 60000) % 60) +
+    ":" +
+    pad(Math.floor(ms / 1000) % 60) +
+    "." +
+    pad(ms % 1000, 3)
+  );
+};
+// YouTube SBV captions: up to two 40-character lines per cue, CRLF endings.
+// Each caption stays up until the next one starts, except across a long pause.
+export function captions(words, width = 40, pause = 1500) {
+  const cues = [];
+  let cue;
+  for (const w of words) {
+    const text = w.text.replace(/\s+/g, " ").trim();
+    if (!text) continue;
+    const a = Math.round(w.a),
+      b = Math.round(w.b);
+    const line = cue?.lines.at(-1);
+    if (!cue || a - cue.b > pause) {
+      cues.push((cue = { a, b, lines: [text] }));
+    } else if (line.length + 1 + text.length <= width) {
+      cue.lines[cue.lines.length - 1] = line + " " + text;
+    } else if (cue.lines.length < 2) {
+      cue.lines.push(text);
+    } else {
+      cues.push((cue = { a: Math.max(a, cue.a + 1), b, lines: [text] }));
+    }
+    cue.b = Math.max(cue.b, b, cue.a + 1);
+  }
+  return cues
+    .map(({ a, b, lines }, i) => {
+      const next = cues[i + 1]?.a ?? Infinity;
+      const end = next - b <= pause ? next : b;
+      return [stamp(a) + "," + stamp(end), ...lines, ""].join("\r\n");
+    })
+    .join("\r\n");
+}
 export function joins(c, duration, words) {
   let at = 0,
     out = [];

@@ -5,6 +5,7 @@ import {
   restoreRange,
   locate,
   mapped,
+  captions,
   joins,
   firstCut,
   speechOnTimeline,
@@ -138,6 +139,7 @@ function controls() {
       (!!busy && !(id === "analyze" && busy === "wave" && !queuedCut));
   for (const id of ["import", "open", "choose", "resume"])
     $(id).disabled = !!busy;
+  $("captions").disabled = !!busy || !visibleWords.length;
   $("analyze").textContent = queuedCut
     ? "First cut queued…"
     : busy === "speech"
@@ -156,7 +158,13 @@ async function job(action, arg = null) {
   if (busy) throw Error("Wait for the current job or cancel it.");
   busy = action;
   controls();
-  $("cancel").hidden = ["import", "append", "open", "save"].includes(action);
+  $("cancel").hidden = [
+    "import",
+    "append",
+    "open",
+    "save",
+    "captions",
+  ].includes(action);
   const label =
     {
       wave: "Reading waveform",
@@ -681,7 +689,7 @@ function draw() {
   const g = canvas.getContext("2d"),
     n = total();
   g.setTransform(ratio, 0, 0, ratio, -left * ratio, 0);
-  g.fillStyle = "#959dac";
+  g.fillStyle = "#4f5264";
   g.font = "11px Consolas, monospace";
   for (let x = Math.floor(left / 100) * 100; x < Math.min(w, right); x += 100) {
     g.fillText(fmt((n * x) / w).slice(0, n / w < 10 ? -1 : -4), x + 6, 16);
@@ -696,9 +704,9 @@ function draw() {
       width = ((b - a) * w) / n;
     offset += b - a;
     if (x + width < left || x > right) continue;
-    g.fillStyle = "#253e3c";
+    g.fillStyle = "#d3e0f8";
     g.fillRect(x, 32, width - 1, h - 52);
-    g.fillStyle = "#6bbaaa";
+    g.fillStyle = "#98b9f2";
     g.fillRect(x, 32, width - 1, 3);
     const first = Math.max(0, Math.floor((left - x) / 3) * 3);
     for (let i = first; i < Math.min(width, right - x); i += 3) {
@@ -708,27 +716,27 @@ function draw() {
         p = wave[k] || 0,
         peak = p + ((wave[k + 1] ?? p) - p) * (at - k);
       const size = Math.max(1, Math.sqrt(peak / 32768) * (h - 60));
-      g.fillStyle = "#91e5c7";
+      g.fillStyle = "#3a66c4";
       g.fillRect(x + i, (h + 12 - size) / 2, 2, size);
     }
-    g.fillStyle = "#101216";
+    g.fillStyle = "#eef0e7";
     g.fillRect(x, 31, 2, h - 50);
   }
   if(markers) {
     for(const edge of cuts){
       const x=Math.min(w-2,edge.at*w/n);
-      g.fillStyle="#dda96f";
+      g.fillStyle="#a8660f";
       g.fillRect(x,h-14,2,9);
     }
     if(inspected>=0) {
       const x=cuts[inspected].at*w/n;
-      g.fillStyle="#ffe0a4";
+      g.fillStyle="#e39a2d";
       g.fillRect(Math.min(w-6,Math.max(0,x-3)),h-17,6,15);
     }
   }
   if (!draft)
     for (const e of proposals) {
-      g.fillStyle = "#c2abff";
+      g.fillStyle = "#1c1f33";
       g.fillRect(
         (e.start * w) / n,
         26,
@@ -1226,6 +1234,11 @@ async function transcribe(download) {
 }
 on("download", () => transcribe(true));
 on("transcribe", () => transcribe(false));
+on("captions", async () => {
+  // Timed to the edited timeline, so they match the exported video.
+  await job("captions", captions(visibleWords));
+  notice("Captions saved");
+});
 on("analyze", async () => {
   if (busy === "wave") {
     queuedCut = true;

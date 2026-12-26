@@ -138,20 +138,27 @@ fn pick(kind: &str) -> Res<PathBuf> {
         "open" => ("splice", false),
         "save" => ("splice", true),
         "export" => ("mp4", true),
+        "captions" => ("sbv", true),
         _ => ("mp4", false),
     };
+    // YouTube names these files .sbv. The same text can be saved as .txt.
+    let also = if kind == "captions" { "txt" } else { ext };
     #[cfg(windows)]
     let mut c = {
+        let mut filter = format!("{ext} files|*.{ext}");
+        if also != ext {
+            filter += &format!("|{also} files|*.{also}");
+        }
         let mut c = cmd("powershell.exe");
         let mode = if save { "Save" } else { "Open" };
-        c.args(["-NoProfile","-STA","-Command",&format!(r#"[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; $d=New-Object Windows.Forms.{mode}FileDialog; $d.Filter='{} files|*.{}'; $d.DefaultExt='{ext}'; if($d.ShowDialog() -eq 'OK'){{[Console]::Write($d.FileName)}}"#,ext,ext)]);
+        c.args(["-NoProfile","-STA","-Command",&format!(r#"[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; $d=New-Object Windows.Forms.{mode}FileDialog; $d.Filter='{filter}'; $d.DefaultExt='{ext}'; if($d.ShowDialog() -eq 'OK'){{[Console]::Write($d.FileName)}}"#)]);
         c
     };
     #[cfg(not(windows))]
     let mut c = {
         let mut c = cmd("zenity");
         c.arg("--file-selection")
-            .arg(format!("--file-filter=*.{ext}"));
+            .arg(format!("--file-filter=*.{ext} *.{also}"));
         if save {
             c.args(["--save", "--confirm-overwrite"]);
         }
@@ -176,7 +183,7 @@ fn pick(kind: &str) -> Res<PathBuf> {
     if save
         && !p
             .extension()
-            .is_some_and(|v| v.eq_ignore_ascii_case(ext))
+            .is_some_and(|v| v.eq_ignore_ascii_case(ext) || v.eq_ignore_ascii_case(also))
     {
         p.set_extension(ext);
         if p.exists() {
@@ -594,6 +601,14 @@ fn work(action: &str, arg: Value) -> Res<Value> {
             let path = pick("save")?;
             let mut out = tempfile::NamedTempFile::new_in(path.parent().unwrap()).map_err(err)?;
             serde_json::to_writer(&mut out, &arg).map_err(err)?;
+            out.persist(path).map_err(err)?;
+            Ok(json!(true))
+        }
+        "captions" => {
+            let text = arg.as_str().ok_or("Missing captions")?;
+            let path = pick("captions")?;
+            let mut out = tempfile::NamedTempFile::new_in(path.parent().unwrap()).map_err(err)?;
+            out.write_all(text.as_bytes()).map_err(err)?;
             out.persist(path).map_err(err)?;
             Ok(json!(true))
         }

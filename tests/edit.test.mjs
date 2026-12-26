@@ -6,6 +6,7 @@ import {
   replace,
   locate,
   mapped,
+  captions,
   joins,
   apply,
   detect,
@@ -16,6 +17,36 @@ import {
   pauseEdits,
   carry,
 } from "../ui/edit.mjs";
+test("captions use the YouTube SBV layout on the edited timeline", () => {
+  const text =
+    "Καλησπέρα πάλι από μένα. Στο σημερινό βίντεο θα μιλήσουμε για το GPT-4 Astra και πιο συγκεκριμένα";
+  const words = text
+    .split(" ")
+    .map((w, i) => ({ text: " " + w, a: 80 + i * 400, b: 400 + i * 400 }));
+  assert.equal(
+    captions(words),
+    [
+      "0:00:00.080,0:00:05.280",
+      "Καλησπέρα πάλι από μένα. Στο σημερινό",
+      "βίντεο θα μιλήσουμε για το GPT-4 Astra",
+      "",
+      "0:00:05.280,0:00:06.400",
+      "και πιο συγκεκριμένα",
+      "",
+    ].join("\r\n"),
+  );
+  // Removed footage shifts later captions. A long pause ends a caption early.
+  const late = [
+    { text: "one", a: 1000, b: 1500 },
+    { text: "cut", a: 2000, b: 2500 },
+    { text: "two", a: 3725000, b: 3725500 },
+  ];
+  assert.equal(
+    captions(mapped([[0, 1800], [2800, 3726000]], late)),
+    "0:00:01.000,0:00:01.500\r\none\r\n\r\n1:02:04.000,1:02:04.500\r\ntwo\r\n",
+  );
+  assert.equal(captions([]), "");
+});
 test("Greek greeting, pause and vowel survive the assistant pass", () => {
   const words = [
     { a: 500, b: 1200, text: "Καλησπέρα!" },

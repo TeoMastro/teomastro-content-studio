@@ -1,15 +1,22 @@
-# Splice Desk
+# teomastro content studio
 
-A single-track dialogue editor built with Rust, Tauri 2 and browser-native JavaScript modules. The Windows release build is in `dist/SpliceDesk.exe`. Run it from this workspace so it can find the prepared Python environment. The executable embeds the UI. FFmpeg, Python and the speech model are separate dependencies.
+An open source desktop studio for video creators, built with Rust, Tauri 2 and browser-native JavaScript modules. Media processing runs on your computer.
+
+**Today:** import recordings, clean up pauses, fillers and retakes, edit on a timeline, ask an AI assistant about a cut, and export an MP4.
+
+**Planned:** grow into a content harness that covers the steps around the edit too, starting with thumbnails. These features are not in the app yet.
+
+There are no prebuilt downloads yet, so [build it from source](#build-from-source). Run the app from inside the repository so it can find the Python environment. The executable embeds the UI. FFmpeg, Python and the speech model are separate dependencies.
 
 ## Try it
 
-1. Open Splice Desk. It automatically checks your Codex login on first launch and remembers your chosen provider. Use the top-right assistant button to switch to Claude Code, recheck a session or select **Continue without AI**. Local mode stays selected across restarts.
+1. Open teomastro content studio. It automatically checks your Codex login on first launch and remembers your chosen provider. Use the top-right assistant button to switch to Claude Code, recheck a session or select **Continue without AI**. Local mode stays selected across restarts.
 2. Choose **Import video** for the first H.264/AAC MP4. Use **Add clip** for each subsequent recording. Import starts a new timeline. Append keeps the current cuts and adds the new recording at the end. Use **Create first cut** again to refresh the transcript across clips.
 3. Choose **Ελληνικά**, **Auto-detect** or **English** in Cleanup. Greek is the default. Set the minimum pause length, then click **Create first cut**. Local voice detection finds pauses independently of Whisper. The default Tight setting finds pauses from 300 ms and leaves 70 ms after speech and 35 ms before the next phrase. The 0.5 s setting uses the same margins. Longer thresholds leave 180 ms on each side. Turn off fillers and retakes to analyze pauses alone. With retakes enabled, the app looks for a greeting in the first 45 seconds and favors the later opening if it detects a restart. Greek hesitation detection calibrates to isolated sustained vowels in each recording, with a pooled fallback for short clips. Short restarts are checked against speech boundaries. With previously analyzed projects, run Create first cut again to use the new analysis on the current timeline. Local suggestions remain when an assistant adds more edits. **Transcript → Download Whisper base** authorizes a model download if missing and starts transcription. Closing cancels unfinished work.
 4. Compare **Before** and **After**, adjust start and end in seconds, then apply or skip. **Play draft** previews all pending proposals. After removing a range, scroll down in Cleanup to restore speech at a join. Review suggestions carefully. Whisper can omit or mishear fillers.
 5. Drag across the waveform, or click a word to select it. **Ask AI** includes the selected transcript, three seconds of neighboring speech, nearby removed text and the last exchange. Without a range it targets five seconds either side of the playhead. The assistant suggests edits for review.
-6. **Save as** writes a local .splice file with transcript, applied cuts, pending suggestions and undo history. Open projects with **Open** or drag a .splice file onto the executable in Explorer. Splice Desk remembers original MP4 paths in sources.local.json next to the executable. Keep this file private. The app checks filename, size and duration and prompts for missing or ambiguous originals in timeline order. Autosave uses local webview storage and is replaced on a new import. **Export MP4** opens the YouTube SDR settings. Match the first recording or select 720p, 1080p, 1440p or 2160p. Aspect ratio is preserved and the first recording sets the frame rate. Upscaling increases pixel dimensions without recovering lost detail. The app probes NVENC locally, defaults to it when available and remembers your chosen encoder. Software x264 is available on CPU. The output uses fast-start MP4, H.264 High with variable bitrate and stereo AAC-LC at 48 kHz. The default Smaller file preset targets 20 Mbps at 4K30 or 30 Mbps at 4K60. High Quality 4K uses 60/72 Mbps and YouTube 1080p uses 16/20 Mbps (target/maximum). Adjust either value or AAC bitrate for a custom preset. Estimated size uses the target and timeline duration. NVENC handles video encoding while filters and audio run on CPU. See [YouTube upload guidance](https://support.google.com/youtube/answer/1722171).
+6. **Save as** writes a local .splice file with transcript, applied cuts, pending suggestions and undo history. Open projects with **Open** or drag a .splice file onto the executable in Explorer. teomastro content studio remembers original MP4 paths in sources.local.json next to the executable. Keep this file private. The app checks filename, size and duration and prompts for missing or ambiguous originals in timeline order. Autosave uses local webview storage and is replaced on a new import. **Export MP4** opens the YouTube SDR settings. Match the first recording or select 720p, 1080p, 1440p or 2160p. Aspect ratio is preserved and the first recording sets the frame rate. Upscaling increases pixel dimensions without recovering lost detail. The app probes NVENC locally, defaults to it when available and remembers your chosen encoder. Software x264 is available on CPU. The output uses fast-start MP4, H.264 High with variable bitrate and stereo AAC-LC at 48 kHz. The default Smaller file preset targets 20 Mbps at 4K30 or 30 Mbps at 4K60. High Quality 4K uses 60/72 Mbps and YouTube 1080p uses 16/20 Mbps (target/maximum). Adjust either value or AAC bitrate for a custom preset. Estimated size uses the target and timeline duration. NVENC handles video encoding while filters and audio run on CPU. See [YouTube upload guidance](https://support.google.com/youtube/answer/1722171).
+7. After transcribing, **Transcript → Download captions** saves YouTube SBV captions as .sbv or .txt. Times follow the edited timeline, so download them after your last cut. Whisper can mishear words, so check the text before publishing.
 
 The app embeds [the dialogue editing skill](skills/splice-dialogue/SKILL.md) and supplies it to both CLIs as instructions. No global installation is needed. The assistant receives timed text and edit context. It can suggest cuts or restorations but cannot operate the timeline directly.
 
@@ -24,7 +31,7 @@ The app embeds [the dialogue editing skill](skills/splice-dialogue/SKILL.md) and
 | Ctrl+S | Save project as |
 | Escape | Clear selection |
 
-## Setup on another machine
+## Build from source
 
 Install FFmpeg and ffprobe on PATH, with libx264 and AAC encoding. Windows needs WebView2 and Windows PowerShell. Linux needs Zenity, WebKitGTK 4.1 and GStreamer H.264/AAC playback support. Building from source needs stable Rust and the [Tauri build prerequisites](https://v2.tauri.app/start/prerequisites/). No frontend build or npm install is required.
 
@@ -36,7 +43,7 @@ Windows PowerShell:
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 cargo build --locked
-.\target\debug\splice-desk.exe
+.\target\debug\teomastro-content-studio.exe
 ```
 
 Ubuntu 24.04 with Rust installed:
@@ -46,7 +53,7 @@ sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libssl-dev lib
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 cargo build --locked --release
-./target/release/splice-desk
+./target/release/teomastro-content-studio
 ```
 
 ## Optional assistant
@@ -71,3 +78,13 @@ In connected mode Create first cut sends the transcript in three-minute sections
 ## Current limits
 
 Playback prepares the next cut on a second video decoder. Very short clips and slow storage can still cause delays. Dense chronological exports use a single pass per source. Reordered or pasted sequences can cost more to export. The detector skips isolated non-voice sounds in pauses. It cannot reliably identify coughs mixed with speech. Voice detection can flag intentional pauses, and sustained vowel detection can misidentify spoken words. Review before applying. Linux, clean-machine installation and live provider requests still need testing. Windows WebView2 did not complete startup in the restricted build environment. The browser test is separate from that native check.
+
+## Contributing
+
+Issues and pull requests are welcome. For a larger feature, open an issue first so the approach can be agreed. Run the tests above before sending a change, and do not commit recordings, `.splice` projects or `sources.local.json`, since they can contain private speech and file paths.
+
+## License
+
+[MIT](LICENSE) © 2026 Theodoros Mastromanolis.
+
+The bundled Inter and Urbanist fonts are under the SIL Open Font License 1.1. Their license texts are in [ui/fonts](ui/fonts). FFmpeg, Python packages, the speech model and the assistant CLIs are installed separately and have their own licenses.

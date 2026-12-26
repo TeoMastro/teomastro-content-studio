@@ -2,12 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Splice Desk</title>
+    <title>teomastro content studio</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
     <header>
-      <strong><i></i>Splice Desk</strong><span class="divider"></span
+      <strong class="brand"><img src="logo.png" alt="teomastro" />content studio</strong><span class="divider"></span
       ><button id="import" title="Start a new timeline">Import video</button
       ><button id="append" title="Append another MP4 to this timeline">
         ＋ Add clip</button
@@ -21,7 +21,7 @@
         <div class="screen">
           <video id="video" playsinline preload="auto"></video>
           <div id="empty">
-            <div class="logo"><i></i></div>
+            <img class="logo" src="logo-light.png" alt="" />
             <h1>Start with a recording</h1>
             <p>Import an MP4 to clean up speech and fine-tune your cuts.</p>
             <button class="primary" id="choose">＋ &nbsp; Choose video</button
@@ -130,6 +130,9 @@
           <button class="wide" id="transcribe">Transcribe locally</button
           ><button id="download" class="wide">
             Download Whisper base (~145 MB)
+          </button>
+          <button id="captions" class="primary wide" disabled title="Timed to your edited timeline, for YouTube">
+            Download captions (.sbv)
           </button>
           <div id="words"></div>
         </section>

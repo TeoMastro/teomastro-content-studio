@@ -1,12 +1,12 @@
 {
-  "productName": "Splice Desk",
+  "productName": "teomastro content studio",
   "version": "0.1.6",
-  "identifier": "studio.splicedesk.editor",
+  "identifier": "com.teomastro.contentstudio",
   "build": { "frontendDist": "ui" },
   "app": {
     "windows": [
       {
-        "title": "Splice Desk",
+        "title": "teomastro content studio",
         "width": 1300,
         "height": 830,
         "minWidth": 990,

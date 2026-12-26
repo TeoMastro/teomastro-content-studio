@@ -90,6 +90,10 @@ const assert = require("node:assert/strict");
               saved = structuredClone(arg);
               return true;
             }
+            if (action === "captions") {
+              window.savedCaptions = arg;
+              return true;
+            }
             if (action === "open") return window.testProject ?? saved;
             if (action === "status")
               return localStorage.getItem("mockLogin") || "Ready";
@@ -226,6 +230,12 @@ const assert = require("node:assert/strict");
     assert.match(await p.innerText("#step"), /No matching cuts/);
     await click("showTranscript");
     assert.match(await p.innerText("#words"), /Welcome/);
+    await click("captions");
+    assert.equal(
+      await p.evaluate(() => window.savedCaptions),
+      "0:00:00.000,0:00:00.500\r\nWelcome\r\n",
+    );
+    assert.match(await p.innerText("#notice"), /Captions saved/);
     await click("append");
     assert.match(await p.innerText("#summary"), /2 clips.*09.600/);
     await click("undo");

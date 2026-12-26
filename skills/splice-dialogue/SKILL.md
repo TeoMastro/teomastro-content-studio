@@ -1,6 +1,6 @@
 ---
 name: splice-dialogue
-description: Propose reversible dialogue cuts and restorations for Splice Desk from timed speech, detected voice boundaries and the user's timeline selection. Use for first-cut analysis and selection chat.
+description: Propose reversible dialogue cuts and restorations for teomastro content studio from timed speech, detected voice boundaries and the user's timeline selection. Use for first-cut analysis and selection chat.
 ---
 
 # Spoken-video editing guide
@@ -21,7 +21,7 @@ Use absolute integer milliseconds on the edited timeline. Each edit removes [sta
 
 For selection chat follow the specific request. Only restore speech when explicitly asked. For restoration use the supplied joins, set start to the exact join time, end to that time plus the requested duration up to max, and begin the reason with RESTORE. If the request is ambiguous, ask a clarifying question with an empty edits array.
 
-## Splice Desk contract
+## teomastro content studio contract
 
 Each word has text, a (start) and b (end). voiceBoundaries lists speech intervals. clipBoundaries marks joins, including those between recordings. alreadyHandled lists existing removals, which the editor keeps even when you return no edits. Work in the input timeline throughout. The editor applies ripple deletes in reverse order after review. Do not recalculate later timestamps or output filenames, commands or replacement dialogue.
 

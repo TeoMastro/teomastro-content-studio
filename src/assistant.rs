@@ -22,7 +22,7 @@ fn cli(codex: bool) -> Res<PathBuf> {
             }
         }
     }
-    Err(format!("Install {name} and restart Splice Desk."))
+    Err(format!("Install {name} and restart teomastro content studio."))
 }
 // API keys and provider overrides in the environment would move billing off
 // the subscription. Drop them for the child only, so the CLI falls back to its
