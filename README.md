@@ -63,7 +63,7 @@ Use **one** CLI from the same OS user account as the editor. No terminal window 
 - Codex: `codex login` with ChatGPT, then `codex login status`.
 - Claude Code: `claude auth login` with your Claude subscription, then `claude auth status --text`.
 
-Restart the editor after installing a CLI. The app looks for native executables on PATH, the Windows x64 Codex npm package and ~/.local/bin. API keys and provider overrides in your environment are ignored, so the CLI uses its own login. Unknown authentication methods and API-key logins are rejected. The app never edits CLI settings. Disconnect with **Continue without AI**. Account limits, overages and provider rules still apply. The plan links to official provider documentation.
+Restart the editor after installing a CLI. The app looks for native executables on PATH, the Windows x64 Codex npm package and ~/.local/bin. API keys and provider overrides in your environment are ignored, so the CLI uses its own login. Unknown authentication methods and API-key logins are rejected. The app never edits CLI settings. Disconnect with **Continue without AI**. Account limits, overages and provider rules still apply.
 
 In connected mode Create first cut sends the transcript in three-minute sections. Both integrations run an installed CLI in a temporary working directory with tool restrictions. Treat the CLI and its installation as trusted software. Media processing stays local. Project files, autosave, temporary files and provider logs may contain sensitive text. Live plan use and distribution eligibility need verification before release.
 
