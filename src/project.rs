@@ -1,7 +1,13 @@
 //! Project folders. Each one holds a recording and everything made from it:
 //! project.teomastro, recordings/, exports/ and captions/.
-use super::*;
+use crate::dialogs::pick;
+use crate::media::source_list;
+use crate::process::{cmd, err, Res};
+use serde_json::{json, Value};
 use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use tauri::Manager;
 
 pub const ACTIONS: [&str; 6] = [
@@ -126,6 +132,21 @@ pub fn output(folder: &Path, kind: &str, ext: &str) -> Res<PathBuf> {
         })
         .find(|p| !p.exists())
         .ok_or("Too many files in this folder".into())
+}
+pub fn read_project(path: &Path) -> Res<Value> {
+    let data = fs::read(path).map_err(err)?;
+    serde_json::from_slice(&data).map_err(err)
+}
+pub fn startup_project(path: Option<PathBuf>) -> Res<Value> {
+    match path {
+        Some(p)
+            if p.extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("teomastro")) =>
+        {
+            read_project(&p)
+        }
+        _ => Ok(Value::Null),
+    }
 }
 fn settings() -> Option<PathBuf> {
     Some(source_list()?.with_file_name("settings.local.json"))

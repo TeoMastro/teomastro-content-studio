@@ -8,7 +8,11 @@ Stack: Rust and Tauri 2, plain JavaScript modules, FFmpeg, and Python for speech
 
 | Path | Role |
 | --- | --- |
-| `src/main.rs` | Commands, media server, waveform, export rendering |
+| `src/main.rs` | The window, and the commands the page can call |
+| `src/process.rs` | Running and stopping FFmpeg and other programs |
+| `src/media.rs` | Finding and reading videos, and the media server |
+| `src/render.rs` | Building the FFmpeg graph for an export |
+| `src/speech.rs`, `src/dialogs.rs` | Starting `speech.py`, and system file dialogs |
 | `src/project.rs` | Project folders, where outputs go |
 | `src/record.rs` | Screen, camera and microphone capture |
 | `src/export.rs` | Export sizes, bitrates and encoder settings |

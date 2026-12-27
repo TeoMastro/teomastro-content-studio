@@ -11,13 +11,26 @@
 //! Timing: DirectShow stamps the camera and microphone with timeGetTime. The
 //! grabber stamps the screen with the wall clock. Both are shifted to the same
 //! zero point, which lies slightly in the future so devices can start up.
-use super::*;
+use crate::{
+    export,
+    media::probe,
+    process::{cmd, err, run, worker_group, Res, CANCEL},
+    project,
+};
+use serde_json::{json, Value};
 use std::{
     collections::VecDeque,
-    io::{BufRead, BufReader},
-    process::{Child, Stdio},
-    sync::{atomic::AtomicI64, mpsc::SyncSender, Arc, OnceLock},
+    fs::{self, File},
+    io::{BufRead, BufReader, Read, Write},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::{
+        atomic::{AtomicBool, AtomicI64, Ordering},
+        mpsc::SyncSender,
+        Arc, Mutex, OnceLock,
+    },
     thread::JoinHandle,
+    time::{Duration, Instant},
 };
 
 pub const ACTIONS: [&str; 5] = ["devices", "preview", "record", "recordStop", "recorder"];
@@ -1128,6 +1141,7 @@ pub fn handle(app: &tauri::AppHandle, action: &str, arg: Value) -> Res<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::render::render_with;
     pub static GRABBER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
     #[test]
