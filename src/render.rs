@@ -2,7 +2,7 @@
 use crate::{
     export,
     media::probe,
-    process::{cmd, err, run, Res, CANCEL},
+    process::{cmd, err, filter_script, run, Res, CANCEL},
 };
 use std::{
     io::Write,
@@ -144,10 +144,8 @@ pub fn render_with(
     );
     let mut script = tempfile::NamedTempFile::new().map_err(err)?;
     script.write_all(graph.as_bytes()).map_err(err)?;
-    encoder
-        .arg("-filter_complex_script")
-        .arg(script.path())
-        .args(["-map", "[v]", "-map", "[a]"]);
+    filter_script(&mut encoder, script.path());
+    encoder.args(["-map", "[v]", "-map", "[a]"]);
     plan.configure(&mut encoder, gpu, rates.unwrap_or_else(|| plan.defaults()));
     run(encoder.arg(out.path()), "", 14400).map_err(|why| {
         if gpu && !CANCEL.load(Ordering::Relaxed) {

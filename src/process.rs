@@ -2,8 +2,10 @@
 //! and stopping them on cancel or when the app closes.
 use std::{
     io::{Read, Seek, Write},
+    path::Path,
     process::Command,
     sync::atomic::{AtomicBool, Ordering},
+    sync::OnceLock,
     time::{Duration, Instant},
 };
 
@@ -22,6 +24,32 @@ pub fn cmd(name: impl AsRef<std::ffi::OsStr>) -> Command {
         c.creation_flags(0x08000000);
     }
     c
+}
+
+/// Read a filter graph from a file, since long ones do not fit on a command
+/// line. FFmpeg 7 added a new option for this and FFmpeg 9 removed the old one.
+pub fn filter_script(c: &mut Command, graph: &Path) {
+    static OPTION: OnceLock<&str> = OnceLock::new();
+    let option = OPTION.get_or_init(|| {
+        let version = cmd("ffmpeg").arg("-version").output();
+        script_option(&version.map_or(String::new(), |o| {
+            String::from_utf8_lossy(&o.stdout).into_owned()
+        }))
+    });
+    c.arg(option).arg(graph);
+}
+
+/// Development builds have no version number and count as new.
+fn script_option(version: &str) -> &'static str {
+    let major = version
+        .strip_prefix("ffmpeg version ")
+        .and_then(|v| v.trim_start_matches('n').split(['.', '-', ' ']).next())
+        .and_then(|v| v.parse::<u32>().ok());
+    if major.is_some_and(|v| v < 7) {
+        "-filter_complex_script"
+    } else {
+        "-/filter_complex"
+    }
 }
 
 // A Windows virtual environment may start a second Python process. Keep the
@@ -121,5 +149,22 @@ pub fn run(c: &mut Command, input: &str, timeout: u64) -> Res<Vec<u8>> {
             .into());
         }
         std::thread::sleep(Duration::from_millis(45))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::script_option;
+
+    #[test]
+    fn filter_option_fits_the_ffmpeg_version() {
+        for old in ["6.1.1-3ubuntu5 Copyright", "n4.4 Copyright"] {
+            let option = script_option(&format!("ffmpeg version {old}"));
+            assert_eq!(option, "-filter_complex_script");
+        }
+        for new in ["7.1", "8.1-full_build", "n9.1 Copyright", "N-121000-gabc"] {
+            let option = script_option(&format!("ffmpeg version {new}"));
+            assert_eq!(option, "-/filter_complex");
+        }
     }
 }

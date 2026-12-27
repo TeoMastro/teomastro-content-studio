@@ -1215,7 +1215,10 @@ Error opening input file dummy."#;
     #[test]
     fn video_and_sound_start_together() {
         let dir = tempfile::tempdir().unwrap();
-        for gpu in [false, gpu()] {
+        for gpu in [false, true] {
+            if gpu && !super::gpu() {
+                continue;
+            }
             let file = dir.path().join(format!("{gpu}.mp4"));
             let mut c = cmd("ffmpeg");
             c.args([

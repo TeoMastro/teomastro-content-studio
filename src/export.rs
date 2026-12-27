@@ -1,5 +1,5 @@
 use crate::media::{probe, source};
-use crate::process::{cmd, err, run, Res};
+use crate::process::{cmd, err, filter_script, run, Res};
 use serde_json::{json, Value};
 use std::{io::Write, process::Command};
 
@@ -62,9 +62,8 @@ pub fn leveling(inputs: &Command, sound: &str) -> Res<String> {
         )
         .map_err(err)?;
         let mut c = cmd(inputs.get_program());
-        c.args(inputs.get_args())
-            .arg("-filter_complex_script")
-            .arg(script.path());
+        c.args(inputs.get_args());
+        filter_script(&mut c, script.path());
         let out = run(c.args(["-map", "[a]", "-f", "null", "-"]), "", 3600)?;
         let measured = String::from_utf8_lossy(&out)
             .lines()
