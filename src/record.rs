@@ -13,17 +13,16 @@
 //! zero point, which lies slightly in the future so devices can start up.
 use super::*;
 use std::{
+    collections::VecDeque,
     io::{BufRead, BufReader},
     process::{Child, Stdio},
-    collections::VecDeque,
     sync::{atomic::AtomicI64, mpsc::SyncSender, Arc, OnceLock},
     thread::JoinHandle,
 };
 
 pub const ACTIONS: [&str; 5] = ["devices", "preview", "record", "recordStop", "recorder"];
 pub const HOTKEY: &str = "Ctrl+Shift+F9";
-const COLOR: &str =
-    "setparams=colorspace=bt709:range=tv:color_primaries=bt709:color_trc=bt709";
+const COLOR: &str = "setparams=colorspace=bt709:range=tv:color_primaries=bt709:color_trc=bt709";
 const SILENCE: f64 = -120.;
 
 #[derive(Clone, serde::Deserialize, serde::Serialize)]
@@ -151,14 +150,28 @@ impl Zero {
 
 fn camera_input(c: &mut Command, camera: &Camera) {
     let m = &camera.mode;
-    c.args(["-thread_queue_size", "256", "-rtbufsize", "512M", "-f", "dshow"]);
+    c.args([
+        "-thread_queue_size",
+        "256",
+        "-rtbufsize",
+        "512M",
+        "-f",
+        "dshow",
+    ]);
     c.args([if m.codec { "-vcodec" } else { "-pixel_format" }, &m.format]);
     c.args(["-video_size", &format!("{}x{}", m.width, m.height)]);
     c.args(["-framerate", &m.fps.to_string()]);
     c.arg("-i").arg(format!("video={}", camera.device));
 }
 fn mic_input(c: &mut Command, mic: &Mic) {
-    c.args(["-thread_queue_size", "1024", "-f", "dshow", "-audio_buffer_size", "50"]);
+    c.args([
+        "-thread_queue_size",
+        "1024",
+        "-f",
+        "dshow",
+        "-audio_buffer_size",
+        "50",
+    ]);
     c.arg("-i").arg(format!("audio={}", mic.device));
 }
 // One voice on both sides, whichever channel the microphone uses.
@@ -224,14 +237,28 @@ fn preview_mic(mic: &Mic) -> Command {
     mic_input(&mut c, mic);
     // Listen to the room before anything is removed or turned up.
     let room = METER.replace("Peak_level", "RMS_level");
-    c.args(["-af", &format!("aformat=channel_layouts=mono,{LOW_CUT},{room},{},{METER}", mic_filter(mic))]);
+    c.args([
+        "-af",
+        &format!(
+            "aformat=channel_layouts=mono,{LOW_CUT},{room},{},{METER}",
+            mic_filter(mic)
+        ),
+    ]);
     c.args(["-f", "null", "-"]);
     c
 }
 fn grabber(s: &Screen, zero: &Zero) -> Command {
     let (w, h) = s.size();
     let mut c = cmd("ffmpeg");
-    c.args(["-hide_banner", "-v", "error", "-copyts", "-f", "lavfi", "-i"]);
+    c.args([
+        "-hide_banner",
+        "-v",
+        "error",
+        "-copyts",
+        "-f",
+        "lavfi",
+        "-i",
+    ]);
     // Anchor the first frame to the frame grid. Otherwise small timer jitter
     // falls on a rounding boundary and frames are dropped and repeated.
     c.arg(format!(
@@ -248,7 +275,16 @@ fn grabber(s: &Screen, zero: &Zero) -> Command {
 }
 fn encode(c: &mut Command, gpu: bool, quality: u32, fps: u32, audio: u32) {
     if gpu {
-        c.args(["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-b:v", "0"]);
+        c.args([
+            "-c:v",
+            "h264_nvenc",
+            "-preset",
+            "p5",
+            "-rc",
+            "vbr",
+            "-b:v",
+            "0",
+        ]);
         c.args(["-cq", &quality.to_string()]);
     } else {
         c.args(["-c:v", "libx264", "-preset", "veryfast"]);
@@ -257,12 +293,37 @@ fn encode(c: &mut Command, gpu: bool, quality: u32, fps: u32, audio: u32) {
     // A keyframe every second keeps seeking quick in the editor. The hybrid
     // MP4 stays readable if the app or computer stops during a recording. It
     // cannot make up for the delay of B-frames, which would put sound early.
-    c.args(["-profile:v", "high", "-pix_fmt", "yuv420p", "-bf", "0", "-g", &fps.to_string()]);
-    c.args(["-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", &format!("{audio}k")]);
+    c.args([
+        "-profile:v",
+        "high",
+        "-pix_fmt",
+        "yuv420p",
+        "-bf",
+        "0",
+        "-g",
+        &fps.to_string(),
+    ]);
+    c.args([
+        "-c:a",
+        "aac",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
+        "-b:a",
+        &format!("{audio}k"),
+    ]);
     c.args(["-movflags", "+hybrid_fragmented"]);
 }
 /// The main recording, plus a clean camera file when there is also a screen.
-fn compositor(setup: &Setup, zero: &Zero, pipe: &str, gpu: bool, main: &Path, clean: &Path) -> Command {
+fn compositor(
+    setup: &Setup,
+    zero: &Zero,
+    pipe: &str,
+    gpu: bool,
+    main: &Path,
+    clean: &Path,
+) -> Command {
     let mut c = cmd("ffmpeg");
     c.args(["-hide_banner", "-v", "error", "-n", "-copyts"]);
     // FFmpeg also checks for the stop key this often.
@@ -297,7 +358,11 @@ fn compositor(setup: &Setup, zero: &Zero, pipe: &str, gpu: bool, main: &Path, cl
             camera.mode.fps,
             if camera.mirror { "hflip," } else { "" }
         );
-        graph += if both { ",split[clean][small];" } else { "[base];" };
+        graph += if both {
+            ",split[clean][small];"
+        } else {
+            "[base];"
+        };
     }
     if let Some(screen) = &setup.screen {
         input += 1;
@@ -312,7 +377,9 @@ fn compositor(setup: &Setup, zero: &Zero, pipe: &str, gpu: bool, main: &Path, cl
             let cw = even(w as f64 * camera.w).min(w);
             let ch = even(cw as f64 * camera.mode.height as f64 / camera.mode.width as f64);
             let x = (w as f64 * camera.x).round().min((w - cw) as f64);
-            let y = (h as f64 * camera.y).round().min(h.saturating_sub(ch) as f64);
+            let y = (h as f64 * camera.y)
+                .round()
+                .min(h.saturating_sub(ch) as f64);
             graph += &format!(
                 "[small]scale={cw}:{ch}:flags=bicubic[cam];[back][cam]overlay={x}:{y}:eof_action=repeat,{COLOR}[base];"
             );
@@ -332,7 +399,17 @@ fn compositor(setup: &Setup, zero: &Zero, pipe: &str, gpu: bool, main: &Path, cl
         encode(&mut c, gpu, camera.quality, camera.mode.fps, bitrate);
         c.arg(clean);
     }
-    c.args(["-map", "[pv]", "-c:v", "mjpeg", "-q:v", "5", "-f", "image2pipe", "pipe:1"]);
+    c.args([
+        "-map",
+        "[pv]",
+        "-c:v",
+        "mjpeg",
+        "-q:v",
+        "5",
+        "-f",
+        "image2pipe",
+        "pipe:1",
+    ]);
     c
 }
 
@@ -369,7 +446,8 @@ impl Watch {
         if let Some(db) = line.strip_prefix("lavfi.astats.Overall.Peak_level=") {
             let db = db.parse::<f64>().unwrap_or(SILENCE).max(SILENCE);
             self.level.fetch_max((db * 100.) as i64, Ordering::Relaxed);
-            self.loudest.fetch_max((db * 100.) as i64, Ordering::Relaxed);
+            self.loudest
+                .fetch_max((db * 100.) as i64, Ordering::Relaxed);
         } else if let Some(db) = line.strip_prefix("lavfi.astats.Overall.RMS_level=") {
             let mut room = self.room.lock().unwrap();
             if room.len() >= 600 {
@@ -484,12 +562,21 @@ static FEEDS: Mutex<Vec<(&str, Feed)>> = Mutex::new(Vec::new());
 fn preview(setup: &Setup) -> Res<()> {
     setup.validate()?;
     let wanted = [
-        setup.screen.as_ref().map(|s| ("screen", s.display.to_string(), preview_screen(s))),
+        setup
+            .screen
+            .as_ref()
+            .map(|s| ("screen", s.display.to_string(), preview_screen(s))),
         setup.camera.as_ref().map(|c| {
             let key = json!([c.device, c.mode]).to_string();
             ("camera", key, preview_camera(c))
         }),
-        setup.mic.as_ref().map(|m| ("mic", json!([m.device, m.gain, m.noise]).to_string(), preview_mic(m))),
+        setup.mic.as_ref().map(|m| {
+            (
+                "mic",
+                json!([m.device, m.gain, m.noise]).to_string(),
+                preview_mic(m),
+            )
+        }),
     ];
     learn_room();
     let mut feeds = FEEDS.lock().unwrap();
@@ -612,7 +699,12 @@ impl Pipe {
 }
 /// A grabber that writes into the queue. Repeated NUT headers are valid, so a
 /// second grabber can follow the first one.
-fn grab(screen: &Screen, zero: &Zero, queue: &SyncSender<Vec<u8>>, log: &Arc<Watch>) -> Res<Worker> {
+fn grab(
+    screen: &Screen,
+    zero: &Zero,
+    queue: &SyncSender<Vec<u8>>,
+    log: &Arc<Watch>,
+) -> Res<Worker> {
     let mut worker = Worker::start(&mut grabber(screen, zero))?;
     #[cfg(test)]
     tests::GRABBER.store(worker.child.id(), Ordering::Relaxed);
@@ -782,7 +874,10 @@ fn finish() -> Res<Value> {
     let info = probe(&recording.main).map_err(|e| {
         format!(
             "Recording failed. {}",
-            [&why, &log, &e].into_iter().find(|s| !s.is_empty()).unwrap()
+            [&why, &log, &e]
+                .into_iter()
+                .find(|s| !s.is_empty())
+                .unwrap()
         )
     })?;
     let quiet = recording.watch.loudest.load(Ordering::Relaxed) < -6000;
@@ -879,7 +974,10 @@ fn parse_modes(log: &str) -> Vec<Mode> {
         };
         // JPEG frames stand alone, so they start fast and add no delay.
         let rank = |m: &Mode| (m.fps, m.format == "mjpeg", !m.codec);
-        match modes.iter_mut().find(|m| (m.width, m.height) == (width, height)) {
+        match modes
+            .iter_mut()
+            .find(|m| (m.width, m.height) == (width, height))
+        {
             Some(old) if rank(&mode) > rank(old) => *old = mode,
             Some(_) => {}
             None => modes.push(mode),
@@ -919,14 +1017,25 @@ fn devices() -> Res<Value> {
     if !cfg!(windows) {
         return Err("Recording needs Windows for now. Import a video instead.".into());
     }
-    let help = run(cmd("ffmpeg").args(["-hide_banner", "-h", "muxer=mp4"]), "", 15)?;
+    let help = run(
+        cmd("ffmpeg").args(["-hide_banner", "-h", "muxer=mp4"]),
+        "",
+        15,
+    )?;
     if !String::from_utf8_lossy(&help).contains("hybrid_fragmented") {
         return Err("Recording needs FFmpeg 7.1 or newer.".into());
     }
     std::thread::scope(|s| {
         let encoder = s.spawn(gpu);
         let displays = s.spawn(|| (0..8).map_while(display).collect::<Vec<_>>());
-        let found = parse_devices(&listing(&["-list_devices", "true", "-f", "dshow", "-i", "dummy"])?);
+        let found = parse_devices(&listing(&[
+            "-list_devices",
+            "true",
+            "-f",
+            "dshow",
+            "-i",
+            "dummy",
+        ])?);
         let cameras: Vec<_> = found
             .iter()
             .filter(|d| d.2)
@@ -1050,11 +1159,21 @@ Error opening input file dummy."#;
     }
     #[test]
     fn sizes_and_limits() {
-        let mut s = Screen { display: 0, width: 2560, height: 1440, fps: 60, output: 0, quality: 20 };
+        let mut s = Screen {
+            display: 0,
+            width: 2560,
+            height: 1440,
+            fps: 60,
+            output: 0,
+            quality: 20,
+        };
         assert_eq!(s.size(), (2560, 1440));
         s.output = 1080;
         assert_eq!(s.size(), (1920, 1080));
-        let mut setup = Setup { screen: Some(s), ..Default::default() };
+        let mut setup = Setup {
+            screen: Some(s),
+            ..Default::default()
+        };
         assert!(setup.validate().is_ok());
         setup.screen.as_mut().unwrap().fps = 1000;
         assert!(setup.validate().is_err());
@@ -1062,8 +1181,14 @@ Error opening input file dummy."#;
     #[test]
     fn splits_pictures_and_reads_the_meter() {
         let watch = Watch::new();
-        read_frames(&[0xFF, 0xD8, 1, 0xFF, 0xD9, 0xFF, 0xD8, 2, 0xFF, 0xD9, 0xFF][..], &watch);
-        assert_eq!(watch.frame.lock().unwrap().as_deref(), Some(&[0xFF, 0xD8, 2, 0xFF, 0xD9][..]));
+        read_frames(
+            &[0xFF, 0xD8, 1, 0xFF, 0xD9, 0xFF, 0xD8, 2, 0xFF, 0xD9, 0xFF][..],
+            &watch,
+        );
+        assert_eq!(
+            watch.frame.lock().unwrap().as_deref(),
+            Some(&[0xFF, 0xD8, 2, 0xFF, 0xD9][..])
+        );
         watch.line("lavfi.astats.Overall.Peak_level=-inf");
         watch.line("lavfi.astats.Overall.Peak_level=-12.5");
         watch.line("out_time_us=1500000");
@@ -1079,32 +1204,65 @@ Error opening input file dummy."#;
         for gpu in [false, gpu()] {
             let file = dir.path().join(format!("{gpu}.mp4"));
             let mut c = cmd("ffmpeg");
-            c.args(["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=2"]);
+            c.args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=640x360:rate=30:duration=2",
+            ]);
             c.args(["-f", "lavfi", "-i", "sine=duration=2"]);
             encode(&mut c, gpu, 23, 30, 128);
             run(c.arg(&file), "", 30).unwrap();
             let out = run(
                 cmd("ffprobe")
-                    .args(["-v", "error", "-show_entries", "stream=start_time", "-of", "csv=p=0"])
+                    .args([
+                        "-v",
+                        "error",
+                        "-show_entries",
+                        "stream=start_time",
+                        "-of",
+                        "csv=p=0",
+                    ])
                     .arg(&file),
                 "",
                 10,
             )
             .unwrap();
             for start in String::from_utf8(out).unwrap().split_whitespace() {
-                assert!(start.parse::<f64>().unwrap().abs() < 0.001, "starts at {start}");
+                assert!(
+                    start.parse::<f64>().unwrap().abs() < 0.001,
+                    "starts at {start}"
+                );
             }
         }
     }
     #[test]
     fn noise_reduction_delay_is_known() {
         let onset = |noise: u8| {
-            let mic = Mic { device: "x".into(), gain: 0., noise, bitrate: 192, delay: 0 };
+            let mic = Mic {
+                device: "x".into(),
+                gain: 0.,
+                noise,
+                bitrate: 192,
+                delay: 0,
+            };
             let sound = run(
                 cmd("ffmpeg")
                     .args(["-v", "error", "-f", "lavfi", "-i"])
                     .arg("aevalsrc='if(gte(t,1),0.8*sin(2*PI*1000*t),0)':s=48000:d=2")
-                    .args(["-af", &mic_filter(&mic), "-f", "s16le", "-ac", "1", "-ar", "48000", "-"]),
+                    .args([
+                        "-af",
+                        &mic_filter(&mic),
+                        "-f",
+                        "s16le",
+                        "-ac",
+                        "1",
+                        "-ar",
+                        "48000",
+                        "-",
+                    ]),
                 "",
                 30,
             )
@@ -1115,7 +1273,10 @@ Error opening input file dummy."#;
         let plain = onset(0);
         for noise in [1, 2] {
             let late = onset(noise) - plain;
-            assert!((late - NOISE_DELAY).abs() < 0.006, "noise {noise} is {late} late");
+            assert!(
+                (late - NOISE_DELAY).abs() < 0.006,
+                "noise {noise} is {late} late"
+            );
         }
     }
     /// Records this computer's screen, first camera and first microphone.
@@ -1128,8 +1289,14 @@ Error opening input file dummy."#;
         let screen = &found["displays"][0];
         let camera = &found["cameras"][0];
         let modes = camera["modes"].as_array().unwrap();
-        let mode = modes.iter().find(|m| m["height"] == 1080).unwrap_or(&modes[0]);
-        let mic = found["mics"].as_array().unwrap().iter()
+        let mode = modes
+            .iter()
+            .find(|m| m["height"] == 1080)
+            .unwrap_or(&modes[0]);
+        let mic = found["mics"]
+            .as_array()
+            .unwrap()
+            .iter()
             .find(|m| m["name"].as_str().unwrap().contains("Razer"))
             .unwrap_or(&found["mics"][0]);
         let setup: Setup = serde_json::from_value(json!({
@@ -1150,7 +1317,10 @@ Error opening input file dummy."#;
         std::thread::sleep(Duration::from_secs(7));
         // Losing the grabber, as in a UAC prompt, must not end the recording.
         let lost = GRABBER.load(Ordering::Relaxed);
-        cmd("taskkill").args(["/F", "/PID", &lost.to_string()]).output().unwrap();
+        cmd("taskkill")
+            .args(["/F", "/PID", &lost.to_string()])
+            .output()
+            .unwrap();
         std::thread::sleep(Duration::from_secs(6));
         assert_ne!(GRABBER.load(Ordering::Relaxed), lost);
         println!("recording {}", status());
@@ -1166,7 +1336,16 @@ Error opening input file dummy."#;
         assert!(clean["duration"].as_u64().unwrap().abs_diff(length) < 150);
         assert_eq!(result["media"]["width"], screen["width"]);
         let out = dir.join("export.mp4");
-        render_with(&[take], &[[500, 2500], [4000, 6000]], &out, 2160, gpu(), None, true).unwrap();
+        render_with(
+            &[take],
+            &[[500, 2500], [4000, 6000]],
+            &out,
+            2160,
+            gpu(),
+            None,
+            true,
+        )
+        .unwrap();
         let made = probe(&out).unwrap();
         println!("export {made}");
         assert_eq!(made["height"], 2160);

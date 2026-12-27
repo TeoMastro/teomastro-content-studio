@@ -7,35 +7,55 @@
   </head>
   <body>
     <header>
-      <strong class="brand"><img src="logo.png" alt="teomastro" />content studio</strong><span class="divider"></span
+      <strong class="brand"
+        ><img src="logo.png" alt="teomastro" />content studio</strong
+      ><span class="divider"></span
       ><button id="import" title="Start a new timeline">Import video</button
       ><button id="append" title="Append another MP4 to this timeline">
         ＋ Add clip</button
       ><button id="open">Open project</button><button id="save">Save as</button
       ><span id="filename">Untitled</span
-      ><button id="showFolder" hidden title="Open the project folder">Folder</button
+      ><button id="showFolder" hidden title="Open the project folder">
+        Folder</button
       ><button id="connect">◉ &nbsp; Connect AI</button
       ><button class="primary" id="export">Export MP4 ↗</button>
     </header>
     <div id="rail" role="tablist" aria-label="Steps">
-      <button role="tab" data-stage="record"><b aria-hidden="true">●</b>Record</button>
-      <button role="tab" data-stage="edit"><b aria-hidden="true">✂</b>Edit</button>
+      <button role="tab" data-stage="record">
+        <b aria-hidden="true">●</b>Record
+      </button>
+      <button role="tab" data-stage="edit">
+        <b aria-hidden="true">✂</b>Edit
+      </button>
     </div>
     <section id="recordView">
       <div class="monitor">
         <div class="screen">
           <div id="canvas">
             <img id="screenShot" alt="" />
-            <div id="cameraBox" tabindex="0" role="group" hidden aria-label="Camera. Arrow keys move it, Shift with arrow keys resizes it.">
+            <div
+              id="cameraBox"
+              tabindex="0"
+              role="group"
+              hidden
+              aria-label="Camera. Arrow keys move it, Shift with arrow keys resizes it."
+            >
               <img id="cameraShot" alt="" draggable="false" />
-              <span class="grip" data-fixed="1,1"></span><span class="grip" data-fixed="0,1"></span>
-              <span class="grip" data-fixed="1,0"></span><span class="grip" data-fixed="0,0"></span>
+              <span class="grip" data-fixed="1,1"></span
+              ><span class="grip" data-fixed="0,1"></span>
+              <span class="grip" data-fixed="1,0"></span
+              ><span class="grip" data-fixed="0,0"></span>
             </div>
             <p id="canvasNote"></p>
           </div>
         </div>
         <div class="transport">
-          <div id="micMeter" title="Microphone level. Aim for the green part when you speak."><i id="micLevel"></i></div>
+          <div
+            id="micMeter"
+            title="Microphone level. Aim for the green part when you speak."
+          >
+            <i id="micLevel"></i>
+          </div>
           <div class="center">
             <button id="record">● Record</button>
             <span id="elapsed">00:00:00</span>
@@ -46,13 +66,29 @@
       <aside id="sources">
         <form id="projectForm">
           <h2>New project</h2>
-          <p>Each project gets its own folder for recordings, edits and exports.</p>
-          <input id="projectName" type="text" maxlength="80" placeholder="Project name" aria-label="Project name" />
-          <button class="primary wide" id="createProject">Create project</button>
-          <div class="where"><span id="projectRoot"></span><button type="button" id="changeRoot">Change…</button></div>
+          <p>
+            Each project gets its own folder for recordings, edits and exports.
+          </p>
+          <input
+            id="projectName"
+            type="text"
+            maxlength="80"
+            placeholder="Project name"
+            aria-label="Project name"
+          />
+          <button class="primary wide" id="createProject">
+            Create project
+          </button>
+          <div class="where">
+            <span id="projectRoot"></span
+            ><button type="button" id="changeRoot">Change…</button>
+          </div>
         </form>
         <div id="projectCard" hidden>
-          <div class="row"><h2 id="projectTitle"></h2><button id="newProject">New project</button></div>
+          <div class="row">
+            <h2 id="projectTitle"></h2>
+            <button id="newProject">New project</button>
+          </div>
         </div>
         <div class="source">
           <label><input id="screenOn" type="checkbox" /> Screen</label>
@@ -69,12 +105,25 @@
           <div class="sourceError" id="cameraError"></div>
           <fieldset id="cameraFields">
             <select id="cameraSource" aria-label="Camera"></select>
-            <label>Size <span id="cameraSizeText"></span><input id="cameraSize" type="range" min="8" max="100" /></label>
+            <label
+              >Size <span id="cameraSizeText"></span
+              ><input id="cameraSize" type="range" min="8" max="100"
+            /></label>
             <label>Format<select id="cameraMode"></select></label>
             <label>Quality<select id="cameraQuality"></select></label>
-            <label title="Raise this if your lips move after your voice.">Lag, ms<input id="cameraLag" type="number" min="0" max="1000" step="10" /></label>
+            <label title="Raise this if your lips move after your voice."
+              >Lag, ms<input
+                id="cameraLag"
+                type="number"
+                min="0"
+                max="1000"
+                step="10"
+            /></label>
             <label><input id="cameraMirror" type="checkbox" /> Mirror</label>
-            <div class="note">Drag the camera on the canvas to move it, or a corner to resize it. A clean copy is saved as its own file.</div>
+            <div class="note">
+              Drag the camera on the canvas to move it, or a corner to resize
+              it. A clean copy is saved as its own file.
+            </div>
           </fieldset>
         </div>
         <div class="source">
@@ -82,14 +131,32 @@
           <div class="sourceError" id="micError"></div>
           <fieldset id="micFields">
             <select id="micSource" aria-label="Microphone"></select>
-            <label>Volume <span id="micGainText"></span><input id="micGain" type="range" min="-20" max="20" step="1" /></label>
-            <label title="Lowers rumble, hum and hiss.">Noise reduction<select id="micNoise"></select></label>
-            <div class="note">It learns your room while this page is open. Stay quiet for a few seconds before you record.</div>
+            <label
+              >Volume <span id="micGainText"></span
+              ><input id="micGain" type="range" min="-20" max="20" step="1"
+            /></label>
+            <label title="Lowers rumble, hum and hiss."
+              >Noise reduction<select id="micNoise"></select
+            ></label>
+            <div class="note">
+              It learns your room while this page is open. Stay quiet for a few
+              seconds before you record.
+            </div>
             <label>Quality<select id="micBitrate"></select></label>
-            <label title="Raise this if your voice comes before your lips move.">Delay, ms<input id="micDelay" type="number" min="-1000" max="1000" step="10" /></label>
+            <label title="Raise this if your voice comes before your lips move."
+              >Delay, ms<input
+                id="micDelay"
+                type="number"
+                min="-1000"
+                max="1000"
+                step="10"
+            /></label>
           </fieldset>
         </div>
-        <label><input id="hideApp" type="checkbox" /> <span id="hideText">Hide this app while recording.</span></label>
+        <label
+          ><input id="hideApp" type="checkbox" />
+          <span id="hideText">Hide this app while recording.</span></label
+        >
         <div class="note" id="devicesNote"></div>
         <button class="wide" id="refreshDevices">Refresh devices</button>
       </aside>
@@ -101,7 +168,10 @@
           <div id="empty">
             <img class="logo" src="logo-light.png" alt="" />
             <h1>Start with a recording</h1>
-            <p>Record one, or import an MP4 to clean up speech and fine-tune your cuts.</p>
+            <p>
+              Record one, or import an MP4 to clean up speech and fine-tune your
+              cuts.
+            </p>
             <button class="primary" id="goRecord">● &nbsp; Record</button
             ><button id="choose">＋ &nbsp; Choose video</button
             ><button id="resume" hidden>Resume autosave</button
@@ -138,16 +208,41 @@
         </div>
         <section id="cleanup" class="panel">
           <div id="cutInspector" hidden>
-            <div class="row"><h2 id="cutTitle">Removed footage</h2><button id="closeCut" aria-label="Close cut details">×</button></div>
-            <div class="row"><button id="prevCut" aria-label="Previous cut">←</button><span id="cutTime"></span><button id="nextCut" aria-label="Next cut">→</button></div>
+            <div class="row">
+              <h2 id="cutTitle">Removed footage</h2>
+              <button id="closeCut" aria-label="Close cut details">×</button>
+            </div>
+            <div class="row">
+              <button id="prevCut" aria-label="Previous cut">←</button
+              ><span id="cutTime"></span
+              ><button id="nextCut" aria-label="Next cut">→</button>
+            </div>
             <p id="cutSource"></p>
             <blockquote id="cutWords"></blockquote>
-            <div class="row"><button id="playCut">Play current</button><button id="playOriginal">Play restored</button></div>
-            <button id="restoreAll" class="primary wide">Restore this cut</button>
+            <div class="row">
+              <button id="playCut">Play current</button
+              ><button id="playOriginal">Play restored</button>
+            </div>
+            <button id="restoreAll" class="primary wide">
+              Restore this cut
+            </button>
             <details>
               <summary>Restore part of the cut</summary>
-              <label>Keep <input id="recoverMs" type="number" step="1" min="1" value="300"/> ms</label>
-              <select id="recoverSide" aria-label="Portion to restore"><option value="left">From start of removed footage</option><option value="right">From end of removed footage</option></select>
+              <label
+                >Keep
+                <input
+                  id="recoverMs"
+                  type="number"
+                  step="1"
+                  min="1"
+                  value="300"
+                />
+                ms</label
+              >
+              <select id="recoverSide" aria-label="Portion to restore">
+                <option value="left">From start of removed footage</option>
+                <option value="right">From end of removed footage</option>
+              </select>
               <button id="restorePart" class="wide">Restore portion</button>
             </details>
             <button id="askCut" class="wide">Ask AI about this cut</button>
@@ -193,7 +288,11 @@
               </select></small
             ></label
           >
-          <div class="hint">Keeps a margin on each side of transcript-based filler and repeat cuts. Increase it if syllables get clipped. Pauses use separate timing.</div>
+          <div class="hint">
+            Keeps a margin on each side of transcript-based filler and repeat
+            cuts. Increase it if syllables get clipped. Pauses use separate
+            timing.
+          </div>
           <button id="analyze" class="primary wide">
             ✧ &nbsp; Create first cut
           </button>
@@ -201,7 +300,6 @@
             Local analysis · No assistant connected
           </div>
           <div id="review"></div>
-
         </section>
         <section id="transcript" class="panel" hidden>
           <h2>Transcript</h2>
@@ -210,7 +308,12 @@
           ><button id="download" class="wide">
             Download Whisper base (~145 MB)
           </button>
-          <button id="captions" class="primary wide" disabled title="Timed to your edited timeline, for YouTube">
+          <button
+            id="captions"
+            class="primary wide"
+            disabled
+            title="Timed to your edited timeline, for YouTube"
+          >
             Download captions (.sbv)
           </button>
           <div id="words"></div>
@@ -240,8 +343,15 @@
         ><button id="remove">Ripple delete</button><span class="divider"></span
         ><button id="markIn">In</button><button id="markOut">Out</button
         ><button id="clear">Clear</button
-        ><button id="inspectCut" title="Inspect the nearest removed section">Restore cut</button>
-        <button id="askSelection" title="Drag across the waveform to select a range">Ask AI</button>
+        ><button id="inspectCut" title="Inspect the nearest removed section">
+          Restore cut
+        </button>
+        <button
+          id="askSelection"
+          title="Drag across the waveform to select a range"
+        >
+          Ask AI
+        </button>
         <span id="selection">No selection</span
         ><input
           id="zoom"
@@ -255,7 +365,11 @@
       <div id="scroll">
         <div id="track">
           <canvas></canvas>
-          <div id="cutLane" hidden title="Click a gold mark to inspect a cut"></div>
+          <div
+            id="cutLane"
+            hidden
+            title="Click a gold mark to inspect a cut"
+          ></div>
           <div id="range"></div>
           <div id="cursor"></div>
         </div>
@@ -268,13 +382,15 @@
     <dialog id="exportDialog" aria-labelledby="exportTitle">
       <small>H.264 High · SDR · VBR, 1 pass</small>
       <h2 id="exportTitle">Export MP4</h2>
-      <label>Preset<select id="exportPreset">
-        <option value="compact">Smaller file</option>
-        <option value="standard">Standard · adaptive bitrate</option>
-        <option value="youtube">YouTube 1080p Full HD</option>
-        <option value="quality">High Quality 2160p 4K</option>
-        <option value="custom">Custom</option>
-      </select></label>
+      <label
+        >Preset<select id="exportPreset">
+          <option value="compact">Smaller file</option>
+          <option value="standard">Standard · adaptive bitrate</option>
+          <option value="youtube">YouTube 1080p Full HD</option>
+          <option value="quality">High Quality 2160p 4K</option>
+          <option value="custom">Custom</option>
+        </select></label
+      >
       <label
         >Resolution<select id="resolution">
           <option value="0">Match source · up to 4K</option>
@@ -291,20 +407,40 @@
         </select></label
       >
       <div class="videoRates">
-        <label>Target Mbps<input id="targetRate" type="number" min="1" max="150" step="0.1" required /></label>
-        <label>Maximum Mbps<input id="maxRate" type="number" min="1" max="150" step="0.1" required /></label>
+        <label
+          >Target Mbps<input
+            id="targetRate"
+            type="number"
+            min="1"
+            max="150"
+            step="0.1"
+            required
+        /></label>
+        <label
+          >Maximum Mbps<input
+            id="maxRate"
+            type="number"
+            min="1"
+            max="150"
+            step="0.1"
+            required
+        /></label>
       </div>
-      <label>AAC · 48 kHz stereo<select id="audioRate">
-        <option value="128">128 kbps</option>
-        <option value="192">192 kbps</option>
-        <option value="256">256 kbps</option>
-        <option value="320">320 kbps</option>
-        <option value="384">384 kbps</option>
-      </select></label>
-      <label>Loudness<select id="loudness">
-        <option value="youtube">YouTube level · −14 LUFS</option>
-        <option value="original">Keep original</option>
-      </select></label>
+      <label
+        >AAC · 48 kHz stereo<select id="audioRate">
+          <option value="128">128 kbps</option>
+          <option value="192">192 kbps</option>
+          <option value="256">256 kbps</option>
+          <option value="320">320 kbps</option>
+          <option value="384">384 kbps</option>
+        </select></label
+      >
+      <label
+        >Loudness<select id="loudness">
+          <option value="youtube">YouTube level · −14 LUFS</option>
+          <option value="original">Keep original</option>
+        </select></label
+      >
       <div id="outputSpec" aria-live="polite"></div>
       <p id="encodingNote"></p>
       <div class="row">
@@ -334,7 +470,9 @@
         <option value="codex-api">Codex · OpenAI API key</option>
         <option value="claude">Claude Agent · your Claude plan</option>
         <option value="claude-api">Claude Agent · Anthropic API key</option>
-        <option value="manual">Copy and paste · Claude, ChatGPT or any plan</option>
+        <option value="manual">
+          Copy and paste · Claude, ChatGPT or any plan
+        </option>
       </select>
       <p id="billing"></p>
       <div class="row" id="loginRow">

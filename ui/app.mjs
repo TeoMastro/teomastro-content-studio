@@ -22,7 +22,8 @@ const $ = (id) => document.getElementById(id),
 const { invoke, convertFileSrc } = window.__TAURI__.core;
 const fmt = (t) =>
   new Date(Math.max(0, t)).toISOString().slice(t >= 3600000 ? 11 : 14, 23);
-let cuts=[], inspected=-1;
+let cuts = [],
+  inspected = -1;
 let media,
   clips = [],
   words = [],
@@ -574,7 +575,9 @@ on("changeRoot", async () => {
     arg: null,
   });
 });
-on("showFolder", () => invoke("job", { action: "showFolder", arg: { folder } }));
+on("showFolder", () =>
+  invoke("job", { action: "showFolder", arg: { folder } }),
+);
 const recorder = createRecorder({
   invoke,
   convertFileSrc,
@@ -612,8 +615,10 @@ on("export", async () => {
   encoder.options[0].disabled = !info.gpu;
   encoder.value =
     info.gpu && localStorage.getItem("exportEncoder") !== "cpu" ? "gpu" : "cpu";
-  const preset = $("exportPreset"), target = $("targetRate"),
-    maximum = $("maxRate"), audio = $("audioRate");
+  const preset = $("exportPreset"),
+    target = $("targetRate"),
+    maximum = $("maxRate"),
+    audio = $("audioRate");
   preset.value = localStorage.getItem("exportPreset") || "compact";
   if (!preset.value) preset.value = "compact";
   target.value = localStorage.getItem("exportTarget") || "20";
@@ -622,9 +627,12 @@ on("export", async () => {
   function describe() {
     const plan = info.plans[resolution.selectedIndex];
     const rates = exportRates();
-    const error = !target.validity.valid || !maximum.validity.valid
-      ? "Enter 1–150 Mbps in steps of 0.1."
-      : rates.maximum < rates.target ? "Maximum must be at least the target bitrate." : "";
+    const error =
+      !target.validity.valid || !maximum.validity.valid
+        ? "Enter 1–150 Mbps in steps of 0.1."
+        : rates.maximum < rates.target
+          ? "Maximum must be at least the target bitrate."
+          : "";
     $("startExport").disabled = !!error;
     const gb = (length(clips) * (rates.target + rates.audio)) / 8e9;
     const size = gb < 1 ? Math.ceil(gb * 1000) + " MB" : gb.toFixed(2) + " GB";
@@ -633,8 +641,11 @@ on("export", async () => {
       (error || "Estimated size ~" + size + " · varies with content");
     $("encodingNote").textContent =
       (plan.upscale ? "Upscaled. " : "") +
-      (encoder.value === "gpu" ? "NVENC encodes video. CPU handles filters and audio. "
-        : info.gpu ? "CPU encoding selected. " : "NVENC unavailable. Using CPU. ") +
+      (encoder.value === "gpu"
+        ? "NVENC encodes video. CPU handles filters and audio. "
+        : info.gpu
+          ? "CPU encoding selected. "
+          : "NVENC unavailable. Using CPU. ") +
       "Frame rate matches the first clip.";
   }
   function applyPreset() {
@@ -645,9 +656,12 @@ on("export", async () => {
     if (mode !== "custom") {
       const compact = base >= 40 ? base / 2 : base * 0.75;
       const mbps = mode === "compact" ? compact : base;
-      const values = mode === "youtube" ? [16, 20, 320]
-        : mode === "quality" ? [60, 72, 320]
-        : [mbps.toFixed(1), (mbps * 1.25).toFixed(1), 192];
+      const values =
+        mode === "youtube"
+          ? [16, 20, 320]
+          : mode === "quality"
+            ? [60, 72, 320]
+            : [mbps.toFixed(1), (mbps * 1.25).toFixed(1), 192];
       [target.value, maximum.value, audio.value] = values;
     }
     describe();
@@ -655,7 +669,8 @@ on("export", async () => {
   preset.onchange = applyPreset;
   encoder.onchange = describe;
   resolution.onchange = () => {
-    if (["quality", "youtube"].includes(preset.value)) preset.value = "standard";
+    if (["quality", "youtube"].includes(preset.value))
+      preset.value = "standard";
     applyPreset();
   };
   $("loudness").value = localStorage.getItem("exportLoudness") || "youtube";
@@ -828,8 +843,8 @@ function update() {
     r.style.left = (100 * sel[0]) / (total() || 1) + "%";
     r.style.width = (100 * (sel[1] - sel[0])) / (total() || 1) + "%";
   }
-  $("askSelection").disabled=!sel;
-  $("askSelection").textContent=sel?"Ask AI here":"Ask AI";
+  $("askSelection").disabled = !sel;
+  $("askSelection").textContent = sel ? "Ask AI here" : "Ask AI";
   $("selection").textContent = sel ? sel.map(fmt).join(" – ") : "No selection";
   $("scope").textContent = sel
     ? "Selected · " + sel.map(fmt).join(" – ")
@@ -865,8 +880,8 @@ function draw() {
     g.fillText(fmt((n * x) / w).slice(0, n / w < 10 ? -1 : -4), x + 6, 16);
     g.fillRect(x, 18, 1, 6);
   }
-  const markers=!!n && !draft && cuts.length>0;
-  $("cutLane").hidden=!markers;
+  const markers = !!n && !draft && cuts.length > 0;
+  $("cutLane").hidden = !markers;
   if (!n) return;
   let offset = 0;
   for (const [a, b] of current()) {
@@ -892,16 +907,16 @@ function draw() {
     g.fillStyle = "#eef0e7";
     g.fillRect(x, 31, 2, h - 50);
   }
-  if(markers) {
-    for(const edge of cuts){
-      const x=Math.min(w-2,edge.at*w/n);
-      g.fillStyle="#a8660f";
-      g.fillRect(x,h-14,2,9);
+  if (markers) {
+    for (const edge of cuts) {
+      const x = Math.min(w - 2, (edge.at * w) / n);
+      g.fillStyle = "#a8660f";
+      g.fillRect(x, h - 14, 2, 9);
     }
-    if(inspected>=0) {
-      const x=cuts[inspected].at*w/n;
-      g.fillStyle="#e39a2d";
-      g.fillRect(Math.min(w-6,Math.max(0,x-3)),h-17,6,15);
+    if (inspected >= 0) {
+      const x = (cuts[inspected].at * w) / n;
+      g.fillStyle = "#e39a2d";
+      g.fillRect(Math.min(w - 6, Math.max(0, x - 3)), h - 17, 6, 15);
     }
   }
   if (!draft)
@@ -928,18 +943,20 @@ const pos = (e) =>
       ),
     ) * total(),
   );
-track.oncontextmenu=e=>{
- e.preventDefault();
- if(cuts.length && !draft) inspect(nearest(pos(e)));
+track.oncontextmenu = (e) => {
+  e.preventDefault();
+  if (cuts.length && !draft) inspect(nearest(pos(e)));
 };
-$("cutLane").onpointerdown=e=>e.stopPropagation();
-$("cutLane").onclick=e=>inspect(nearest(pos(e)));
-$("cutLane").onpointermove=e=>{
- const cut=cuts[nearest(pos(e))];
- if(cut) $("cutLane").title="Inspect "+fmt(cut.at)+" · "+fmt(cut.max)+" removed";
+$("cutLane").onpointerdown = (e) => e.stopPropagation();
+$("cutLane").onclick = (e) => inspect(nearest(pos(e)));
+$("cutLane").onpointermove = (e) => {
+  const cut = cuts[nearest(pos(e))];
+  if (cut)
+    $("cutLane").title =
+      "Inspect " + fmt(cut.at) + " · " + fmt(cut.max) + " removed";
 };
 track.onpointerdown = (e) => {
-  if(e.button!==0) return;
+  if (e.button !== 0) return;
   pause();
   if (!total()) return;
   track.setPointerCapture(e.pointerId);
@@ -994,93 +1011,115 @@ function refresh() {
   $("undo").disabled = !undo.length;
   $("redo").disabled = !redo.length;
   controls();
-  inspected=-1;
-  $("cutInspector").hidden=true;
-  cuts=media?joins(clips,media.duration,words):[];
-  $("inspectCut").disabled=!cuts.length;
-  $("summary").title="Click a gold mark or right-click the waveform to inspect a cut. Drag to select and ask AI.";
+  inspected = -1;
+  $("cutInspector").hidden = true;
+  cuts = media ? joins(clips, media.duration, words) : [];
+  $("inspectCut").disabled = !cuts.length;
+  $("summary").title =
+    "Click a gold mark or right-click the waveform to inspect a cut. Drag to select and ask AI.";
   review();
   draw();
   update();
 }
-function nearest(point){
-  let index=0;
-  for(let i=1;i<cuts.length;i++)
-    if(Math.abs(cuts[i].at-point)<Math.abs(cuts[index].at-point))index=i;
+function nearest(point) {
+  let index = 0;
+  for (let i = 1; i < cuts.length; i++)
+    if (Math.abs(cuts[i].at - point) < Math.abs(cuts[index].at - point))
+      index = i;
   return index;
 }
-function inspect(index){
-  if(!cuts[index])return;
+function inspect(index) {
+  if (!cuts[index]) return;
   pause();
-  inspected=index;
-  const edge=cuts[index];
-  sel=null;
+  inspected = index;
+  const edge = cuts[index];
+  sel = null;
   seek(edge.at);
   tab("cleanup");
-  $("cutInspector").hidden=false;
-  $("cleanup").scrollTop=0;
-  $("cutTitle").textContent="Cut "+(index+1)+" of "+cuts.length;
-  $("cutTime").textContent=fmt(edge.at);
-  $("cutSource").textContent=fmt(edge.max)+" removed · Source "+fmt(edge.source)+" – "+fmt(edge.source+edge.max);
-  $("cutWords").textContent=edge.hidden||"No transcribed words here. Play restored to hear the original audio.";
-  $("prevCut").disabled=index===0;
-  $("nextCut").disabled=index===cuts.length-1;
-  $("recoverMs").max=edge.max;
-  $("recoverMs").value=Math.min(300,edge.max);
-  $("recoverSide").value=edge.at===0?"right":"left";
-  $("recoverSide").disabled=edge.at===0||edge.at===total();
-  $("cutInspector").querySelector("details").open=false;
-  const x=track.clientWidth*edge.at/total();
-  const scroll=$("scroll");
-  if(x<scroll.scrollLeft || x>scroll.scrollLeft+scroll.clientWidth)
-    scroll.scrollLeft=x-scroll.clientWidth/2;
+  $("cutInspector").hidden = false;
+  $("cleanup").scrollTop = 0;
+  $("cutTitle").textContent = "Cut " + (index + 1) + " of " + cuts.length;
+  $("cutTime").textContent = fmt(edge.at);
+  $("cutSource").textContent =
+    fmt(edge.max) +
+    " removed · Source " +
+    fmt(edge.source) +
+    " – " +
+    fmt(edge.source + edge.max);
+  $("cutWords").textContent =
+    edge.hidden ||
+    "No transcribed words here. Play restored to hear the original audio.";
+  $("prevCut").disabled = index === 0;
+  $("nextCut").disabled = index === cuts.length - 1;
+  $("recoverMs").max = edge.max;
+  $("recoverMs").value = Math.min(300, edge.max);
+  $("recoverSide").value = edge.at === 0 ? "right" : "left";
+  $("recoverSide").disabled = edge.at === 0 || edge.at === total();
+  $("cutInspector").querySelector("details").open = false;
+  const x = (track.clientWidth * edge.at) / total();
+  const scroll = $("scroll");
+  if (x < scroll.scrollLeft || x > scroll.scrollLeft + scroll.clientWidth)
+    scroll.scrollLeft = x - scroll.clientWidth / 2;
   draw();
 }
-on("inspectCut",()=>inspect(nearest(t)));
-on("prevCut",()=>inspect(inspected-1));
-on("nextCut",()=>inspect(inspected+1));
-on("closeCut",()=>{pause();inspected=-1;$("cutInspector").hidden=true;draw()});
-function cutPreview(original){
-  const edge=cuts[inspected];
+on("inspectCut", () => inspect(nearest(t)));
+on("prevCut", () => inspect(inspected - 1));
+on("nextCut", () => inspect(inspected + 1));
+on("closeCut", () => {
   pause();
-  if(!edge)return;
-  if(original){
-    draft=restoreRange(clips,edge,edge.max);
+  inspected = -1;
+  $("cutInspector").hidden = true;
+  draw();
+});
+function cutPreview(original) {
+  const edge = cuts[inspected];
+  pause();
+  if (!edge) return;
+  if (original) {
+    draft = restoreRange(clips, edge, edge.max);
     draw();
   }
-  seek(Math.max(0,edge.at-1500));
-  stopAt=edge.at+1500+(original?edge.max:0);
+  seek(Math.max(0, edge.at - 1500));
+  stopAt = edge.at + 1500 + (original ? edge.max : 0);
   start();
 }
-on("playCut",()=>cutPreview(false));
-on("playOriginal",()=>cutPreview(true));
-function recover(part){
-  const edge=cuts[inspected];
-  if(!edge)return;
-  const size=part?$("recoverMs").valueAsNumber:edge.max;
-  const next=restoreRange(clips,edge,size,$("recoverSide").value==="right");
-  if(busy)throw Error("Wait for the current job before restoring.");
-  if(proposals.length)throw Error("Apply or dismiss pending suggestions before restoring this cut.");
-  change(next,edge.at);
-  sel=[edge.at,edge.at+size];
+on("playCut", () => cutPreview(false));
+on("playOriginal", () => cutPreview(true));
+function recover(part) {
+  const edge = cuts[inspected];
+  if (!edge) return;
+  const size = part ? $("recoverMs").valueAsNumber : edge.max;
+  const next = restoreRange(
+    clips,
+    edge,
+    size,
+    $("recoverSide").value === "right",
+  );
+  if (busy) throw Error("Wait for the current job before restoring.");
+  if (proposals.length)
+    throw Error(
+      "Apply or dismiss pending suggestions before restoring this cut.",
+    );
+  change(next, edge.at);
+  sel = [edge.at, edge.at + size];
   update();
-  notice("Restored "+fmt(size)+" · Undo to reverse");
+  notice("Restored " + fmt(size) + " · Undo to reverse");
 }
-on("restoreAll",()=>recover(false));
-on("restorePart",()=>recover(true));
-function askSelection(){
+on("restoreAll", () => recover(false));
+on("restorePart", () => recover(true));
+function askSelection() {
   pause();
-  if(!sel)return;
+  if (!sel) return;
   tab("chat");
-  $("chat").scrollTop=0;
+  $("chat").scrollTop = 0;
   $("question").focus();
 }
-on("askSelection",askSelection);
-on("askCut",()=>{
+on("askSelection", askSelection);
+on("askCut", () => {
   pause();
-  const edge=cuts[inspected];
-  if(!edge)return;
-  sel=[Math.max(0,edge.at-2000),Math.min(total(),edge.at+2000)];
+  const edge = cuts[inspected];
+  if (!edge) return;
+  sel = [Math.max(0, edge.at - 2000), Math.min(total(), edge.at + 2000)];
   seek(edge.at);
   askSelection();
 });
@@ -1512,7 +1551,8 @@ let connectionRequest = 0;
 const assistants = {
   codex: {
     label: "Codex",
-    billing: "Uses your ChatGPT plan. Plan limits and any paid overages you enabled apply.",
+    billing:
+      "Uses your ChatGPT plan. Plan limits and any paid overages you enabled apply.",
     login: "codex login",
     help: "Already signed in to Codex in your terminal? Just check again. Otherwise install Codex and run this.",
     note: "ChatGPT plan limits and enabled overages apply.",
@@ -1526,7 +1566,8 @@ const assistants = {
   },
   claude: {
     label: "Claude",
-    billing: "Uses your Claude plan. Plan limits and any paid overages you enabled apply.",
+    billing:
+      "Uses your Claude plan. Plan limits and any paid overages you enabled apply.",
     login: "claude auth login",
     help: "Already signed in to Claude Code in your terminal? Just check again. Otherwise install Claude Code and run this.",
     note: "Claude plan limits and enabled overages apply.",
@@ -1541,7 +1582,8 @@ const assistants = {
 };
 assistants.manual = {
   label: "Copy and paste",
-  billing: "Works with any plan, including Claude Pro and Max. You paste the prompt into your own chat and bring the answer back. The app does not connect to any account.",
+  billing:
+    "Works with any plan, including Claude Pro and Max. You paste the prompt into your own chat and bring the answer back. The app does not connect to any account.",
   note: "You choose where to paste it.",
 };
 const labelOf = (name) => assistants[name]?.label ?? name;
@@ -1680,7 +1722,12 @@ async function ask(request, all = false) {
     const b = Math.min(to, a + step);
     const context = {
       request,
-      focusJoin: !all && selection && edges.some(j=>j.at===point && point>=a && point<=b) ? point : null,
+      focusJoin:
+        !all &&
+        selection &&
+        edges.some((j) => j.at === point && point >= a && point <= b)
+          ? point
+          : null,
       mode: all ? "first cut" : "selection chat",
       voiceBoundaries: speech.filter(([x, y]) => x < b && y > a),
       clipBoundaries: clips
@@ -1723,16 +1770,25 @@ async function ask(request, all = false) {
   apply(clips, results, media.duration);
   proposals = all
     ? supplement(proposals, results, visibleWords, speech)
-    : results.length ? [...results,...proposals.filter(e=>(e.end<=from||e.start>=to)&&!results.some(o=>e.start<o.end&&e.end>o.start))].sort((a,b)=>a.start-b.start) : proposals;
+    : results.length
+      ? [
+          ...results,
+          ...proposals.filter(
+            (e) =>
+              (e.end <= from || e.start >= to) &&
+              !results.some((o) => e.start < o.end && e.end > o.start),
+          ),
+        ].sort((a, b) => a.start - b.start)
+      : proposals;
   autosave();
   $("history").textContent = request + "\n\n" + messages.join("\n");
   $("question").value = "";
   review();
   draw();
-  if(!all && results.length){
-    inspected=-1;
-    $("cutInspector").hidden=true;
-    $("cleanup").scrollTop=0;
+  if (!all && results.length) {
+    inspected = -1;
+    $("cutInspector").hidden = true;
+    $("cleanup").scrollTop = 0;
   }
   tab(results.length || (all && proposals.length) ? "cleanup" : "chat");
   if (proposals.length || all) showResults();
@@ -1753,9 +1809,7 @@ async function ask(request, all = false) {
 on("send", () => ask($("question").value));
 refresh();
 const preferred = localStorage.getItem("assistant") ?? "codex";
-$("provider").value = assistants[preferred]
-  ? preferred
-  : "codex";
+$("provider").value = assistants[preferred] ? preferred : "codex";
 $("provider").onchange();
 if (preferred !== "offline") checkLogin(true);
 

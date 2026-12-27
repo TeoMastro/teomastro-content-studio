@@ -42,7 +42,15 @@ test("captions use the YouTube SBV layout on the edited timeline", () => {
     { text: "two", a: 3725000, b: 3725500 },
   ];
   assert.equal(
-    captions(mapped([[0, 1800], [2800, 3726000]], late)),
+    captions(
+      mapped(
+        [
+          [0, 1800],
+          [2800, 3726000],
+        ],
+        late,
+      ),
+    ),
     "0:00:01.000,0:00:01.500\r\none\r\n\r\n1:02:04.000,1:02:04.500\r\ntwo\r\n",
   );
   assert.equal(captions([]), "");

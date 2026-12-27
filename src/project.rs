@@ -112,7 +112,10 @@ pub fn save(folder: &Path, project: &Value) -> Res<()> {
 pub fn output(folder: &Path, kind: &str, ext: &str) -> Res<PathBuf> {
     let dir = folder.join(kind);
     fs::create_dir_all(&dir).map_err(err)?;
-    let name = folder.file_name().ok_or("Invalid folder")?.to_string_lossy();
+    let name = folder
+        .file_name()
+        .ok_or("Invalid folder")?
+        .to_string_lossy();
     (1..10000)
         .map(|n| {
             dir.join(if n == 1 {
@@ -167,10 +170,14 @@ pub fn handle(app: &tauri::AppHandle, action: &str, mut arg: Value) -> Res<Value
         }
         "showFolder" => {
             let folder = trusted(arg["folder"].as_str().unwrap_or(""))?;
-            cmd(if cfg!(windows) { "explorer.exe" } else { "xdg-open" })
-                .arg(folder)
-                .spawn()
-                .map_err(err)?;
+            cmd(if cfg!(windows) {
+                "explorer.exe"
+            } else {
+                "xdg-open"
+            })
+            .arg(folder)
+            .spawn()
+            .map_err(err)?;
             Ok(json!(true))
         }
         _ => Err("Unknown command".into()),

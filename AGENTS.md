@@ -56,9 +56,11 @@ Read the comment at the top of `src/record.rs` before changing it. These were me
 
 ## Checks
 
-Run what your change touches, and all of the first three before finishing.
+Run what your change touches, and all but the last before finishing. GitHub Actions runs the same checks on every pull request (`.github/workflows/checks.yml`).
 
 ```
+cargo fmt && npx prettier@3.10.3 --write .
+cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 node --test tests/edit.test.mjs tests/record.test.mjs
 node tests/ui.cjs

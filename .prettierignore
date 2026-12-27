@@ -1,0 +1,7 @@
+# Prettier formats the interface and its tests. Prose is written by hand.
+*.md
+/.test/
+/.venv/
+/dist/
+/gen/
+/target/

@@ -40,7 +40,8 @@ const assert = require("node:assert/strict");
             if (action !== "recorder")
               window.calls.push({ action, arg: structuredClone(arg) });
             if (action === "projects") return "C:\\Videos\\studio";
-            if (action === "newProject") return "C:\\Videos\\studio\\" + arg.name;
+            if (action === "newProject")
+              return "C:\\Videos\\studio\\" + arg.name;
             if (action === "devices")
               return {
                 gpu: true,
@@ -54,8 +55,20 @@ const assert = require("node:assert/strict");
                     name: "Webcam",
                     id: "cam-1",
                     modes: [
-                      { width: 3840, height: 2160, fps: 30, codec: true, format: "mjpeg" },
-                      { width: 1920, height: 1080, fps: 30, codec: true, format: "mjpeg" },
+                      {
+                        width: 3840,
+                        height: 2160,
+                        fps: 30,
+                        codec: true,
+                        format: "mjpeg",
+                      },
+                      {
+                        width: 1920,
+                        height: 1080,
+                        fps: 30,
+                        codec: true,
+                        format: "mjpeg",
+                      },
                     ],
                   },
                 ],
@@ -84,10 +97,17 @@ const assert = require("node:assert/strict");
               window.rolling = window.hotkeyPressed = false;
               return {
                 warning: window.silent ? "The microphone was silent." : "",
-                media: { name: "take.mp4", duration: 4800, width: 2560, height: 1440, size: 9 },
+                media: {
+                  name: "take.mp4",
+                  duration: 4800,
+                  width: 2560,
+                  height: 1440,
+                  size: 9,
+                },
               };
             }
-            if (["preview", "saveProject", "showFolder"].includes(action)) return true;
+            if (["preview", "saveProject", "showFolder"].includes(action))
+              return true;
             if (_ === "cancel") {
               window.rejectWorker?.("Cancelled.");
               return;
@@ -155,8 +175,11 @@ const assert = require("node:assert/strict");
               window.savedCaptions = arg.text;
               return true;
             }
-            if (action === "open") 
-              return { project: window.testProject ?? saved, folder: window.testFolder ?? null };
+            if (action === "open")
+              return {
+                project: window.testProject ?? saved,
+                folder: window.testFolder ?? null,
+              };
             if (action === "status")
               return localStorage.getItem("mockLogin") || "Ready";
             if (action === "ask")
@@ -170,9 +193,13 @@ const assert = require("node:assert/strict");
     });
     await p.goto("http://editor.test/");
     const click = (id) => p.click("#" + id, { timeout: 3500 });
-    const goto = (name) => p.click(`#rail [data-stage=${name}]`, { timeout: 3500 });
+    const goto = (name) =>
+      p.click(`#rail [data-stage=${name}]`, { timeout: 3500 });
     const last = (action) =>
-      p.evaluate((a) => window.calls.findLast((c) => c.action === a)?.arg, action);
+      p.evaluate(
+        (a) => window.calls.findLast((c) => c.action === a)?.arg,
+        action,
+      );
     // Recording starts with a project. No device is touched before that.
     assert.equal(await p.isVisible("#recordView"), true);
     assert.equal(await p.isDisabled("#record"), true);
@@ -180,7 +207,11 @@ const assert = require("node:assert/strict");
     assert.match(await p.innerText("#projectRoot"), /studio/);
     await p.fill("#projectName", "My video");
     await click("createProject");
-    await p.waitForFunction(() => !document.querySelector("#record").disabled, null, { timeout: 3500 });
+    await p.waitForFunction(
+      () => !document.querySelector("#record").disabled,
+      null,
+      { timeout: 3500 },
+    );
     assert.equal(await p.innerText("#projectTitle"), "My video");
     let sent = await last("preview");
     assert.equal(sent.screen.width, 2560);
@@ -218,33 +249,67 @@ const assert = require("node:assert/strict");
     await p.locator("#screenShot.ready").waitFor({ timeout: 2000 });
     await p.screenshot({ path: ".test/record.png" });
     await click("record");
-    await p.getByText("Stop", { exact: false }).first().waitFor({ timeout: 2000 });
+    await p
+      .getByText("Stop", { exact: false })
+      .first()
+      .waitFor({ timeout: 2000 });
     sent = await last("record");
     assert.equal(sent.folder, "C:\\Videos\\studio\\My video");
     assert.deepEqual([sent.setup.camera.x, sent.setup.camera.y], [0, 0]);
     assert.deepEqual(
-      [sent.setup.screen.quality, sent.setup.camera.quality, sent.setup.mic.device, sent.setup.mic.noise, sent.setup.camera.w],
+      [
+        sent.setup.screen.quality,
+        sent.setup.camera.quality,
+        sent.setup.mic.device,
+        sent.setup.mic.noise,
+        sent.setup.camera.w,
+      ],
       [14, 23, "mic-b", 2, 0.3],
     );
-    await p.waitForFunction(() => document.querySelector("#elapsed").textContent === "00:00:02");
+    await p.waitForFunction(
+      () => document.querySelector("#elapsed").textContent === "00:00:02",
+    );
     assert.equal(await p.isDisabled("#rail [data-stage=edit]"), true);
     await click("record");
     // The take opens in the editor and the edit is saved in the folder.
-    await p.waitForFunction(() => /1 clips.*04.800/.test(document.querySelector("#summary").textContent), null, { timeout: 3500 });
+    await p.waitForFunction(
+      () =>
+        /1 clips.*04.800/.test(document.querySelector("#summary").textContent),
+      null,
+      { timeout: 3500 },
+    );
     assert.equal(await p.isVisible("main"), true);
-    await p.waitForFunction(() => window.calls.some((c) => c.action === "saveProject"));
+    await p.waitForFunction(() =>
+      window.calls.some((c) => c.action === "saveProject"),
+    );
     sent = await last("saveProject");
     assert.equal(sent.project.media.name, "take.mp4");
     assert.equal(sent.project.media.folder, undefined);
-    assert.equal(await p.evaluate(() => localStorage.getItem("autosave")), null);
+    assert.equal(
+      await p.evaluate(() => localStorage.getItem("autosave")),
+      null,
+    );
     // A second take, stopped with the hotkey, joins the end.
     await p.waitForFunction(() => !document.querySelector("#export").disabled);
     await goto("record");
     await click("record");
-    await p.waitForFunction(() => document.querySelector("#record").textContent.includes("Stop"));
-    await p.evaluate(() => { window.silent = true; window.hotkeyPressed = true; });
-    await p.waitForFunction(() => /2 clips.*09.600/.test(document.querySelector("#summary").textContent), null, { timeout: 3500 });
-    await p.getByText("The microphone was silent.").first().waitFor({ timeout: 2000 });
+    await p.waitForFunction(() =>
+      document.querySelector("#record").textContent.includes("Stop"),
+    );
+    await p.evaluate(() => {
+      window.silent = true;
+      window.hotkeyPressed = true;
+    });
+    await p.waitForFunction(
+      () =>
+        /2 clips.*09.600/.test(document.querySelector("#summary").textContent),
+      null,
+      { timeout: 3500 },
+    );
+    await p
+      .getByText("The microphone was silent.")
+      .first()
+      .waitFor({ timeout: 2000 });
     await click("export");
     assert.match(await p.innerText("#startExport"), /project folder/);
     await click("startExport");
@@ -269,7 +334,9 @@ const assert = require("node:assert/strict");
     // A saved Claude plan choice reconnects as the plan, not as paid API use.
     await p.evaluate(() => localStorage.setItem("assistant", "claude"));
     await p.reload();
-    await p.getByText("Connected to Claude", { exact: true }).waitFor({ timeout: 2000 });
+    await p
+      .getByText("Connected to Claude", { exact: true })
+      .waitFor({ timeout: 2000 });
     assert.match(await p.innerText("#method"), /Claude plan limits/);
     await click("connect");
     assert.equal(await p.inputValue("#provider"), "claude");
@@ -302,8 +369,11 @@ const assert = require("node:assert/strict");
     await click("startExport");
     assert.equal(await p.evaluate(() => window.exported.resolution), 2160);
     assert.equal(await p.evaluate(() => window.exported.level), true);
-    assert.deepEqual(await p.evaluate(() => window.exported.rates),
-      { target: 20000, maximum: 25000, audio: 192 });
+    assert.deepEqual(await p.evaluate(() => window.exported.rates), {
+      target: 20000,
+      maximum: 25000,
+      audio: 192,
+    });
     await p.evaluate(() => (window.noGPU = true));
     await click("export");
     assert.equal(await p.inputValue("#encoder"), "cpu");

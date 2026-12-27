@@ -604,7 +604,10 @@ export function carry(clips, edits, a, b, added, duration) {
             : e,
         )
     : edits.filter((e) => a === b || e.end <= a || e.start >= b);
-  for (const list of [rest, rest.filter((e) => !e.reason.startsWith("RESTORE"))])
+  for (const list of [
+    rest,
+    rest.filter((e) => !e.reason.startsWith("RESTORE")),
+  ])
     try {
       apply(clips, list, duration);
       return list;
@@ -616,9 +619,9 @@ export function carry(clips, edits, a, b, added, duration) {
 
 // Insert only the original range at this join. Splits, pasted clips and
 // edits elsewhere on the track retain their existing source coordinates.
-export function restoreRange(clips,edge,size,fromEnd=false){
- if(!Number.isSafeInteger(size)||size<=0||size>edge.max)
-   throw Error("Enter a whole number from 1 to "+edge.max+" ms.");
- const start=edge.source+(fromEnd?edge.max-size:0);
- return replace(clips,edge.at,edge.at,[[start,start+size]]);
+export function restoreRange(clips, edge, size, fromEnd = false) {
+  if (!Number.isSafeInteger(size) || size <= 0 || size > edge.max)
+    throw Error("Enter a whole number from 1 to " + edge.max + " ms.");
+  const start = edge.source + (fromEnd ? edge.max - size : 0);
+  return replace(clips, edge.at, edge.at, [[start, start + size]]);
 }

@@ -217,8 +217,8 @@ fn source(index: usize) -> Res<PathBuf> {
 }
 fn stream(req: Request<Vec<u8>>) -> Res<Response<Vec<u8>>> {
     if let Some(name) = req.uri().path().split("preview-").nth(1) {
-        let jpeg = record::frame(name.split('-').next().unwrap_or(""))
-            .ok_or("No preview frame yet")?;
+        let jpeg =
+            record::frame(name.split('-').next().unwrap_or("")).ok_or("No preview frame yet")?;
         return Response::builder()
             .header("Content-Type", "image/jpeg")
             .header("Cache-Control", "no-store")
@@ -440,7 +440,7 @@ fn render_with(
                 }
                 let a = (start.max(left) - left) as f64 / 1000.;
                 let b = (end.min(right) - left) as f64 / 1000.;
-                graph+=&format!("[{src}:v:0]trim={a}:{b},setpts=PTS-STARTPTS{video}[v{i}];");
+                graph += &format!("[{src}:v:0]trim={a}:{b},setpts=PTS-STARTPTS{video}[v{i}];");
                 sound += &format!("[{src}:a:0]atrim={a}:{b},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo[a{i}];");
                 inputs += &format!("[v{i}][a{i}]");
                 tracks += &format!("[a{i}]");
@@ -637,7 +637,11 @@ fn work(action: &str, mut arg: Value) -> Res<Value> {
                 *MEDIA.lock().unwrap() = paths;
                 return Ok(arg);
             }
-            let expected = if arg["name"].is_null() { Value::Null } else { arg };
+            let expected = if arg["name"].is_null() {
+                Value::Null
+            } else {
+                arg
+            };
             let (p, info) = select_source(&expected, folder.as_deref())?;
             if action == "append" {
                 MEDIA.lock().unwrap().push(p)
@@ -700,7 +704,8 @@ fn work(action: &str, mut arg: Value) -> Res<Value> {
         "exportInfo" => export::options(),
         "export" => {
             let rates = serde_json::from_value::<export::Bitrates>(arg["rates"].clone())
-                .map_err(err)?.validate()?;
+                .map_err(err)?
+                .validate()?;
             let paths = MEDIA.lock().unwrap().clone();
             let dest = match &folder {
                 Some(f) => project::output(f, "exports", "mp4")?,

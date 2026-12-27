@@ -47,7 +47,11 @@ pub fn leveling(inputs: &Command, sound: &str) -> Res<String> {
     };
     let mut gain = 0.;
     for pass in 0..3 {
-        let step = if pass == 0 { "anull".into() } else { chain(gain) };
+        let step = if pass == 0 {
+            "anull".into()
+        } else {
+            chain(gain)
+        };
         let mut script = tempfile::NamedTempFile::new().map_err(err)?;
         write!(
             script,
@@ -55,7 +59,9 @@ pub fn leveling(inputs: &Command, sound: &str) -> Res<String> {
         )
         .map_err(err)?;
         let mut c = cmd(inputs.get_program());
-        c.args(inputs.get_args()).arg("-filter_complex_script").arg(script.path());
+        c.args(inputs.get_args())
+            .arg("-filter_complex_script")
+            .arg(script.path());
         let out = run(c.args(["-map", "[a]", "-f", "null", "-"]), "", 3600)?;
         let measured = String::from_utf8_lossy(&out)
             .lines()

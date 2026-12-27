@@ -10,3 +10,4 @@ __pycache__/
 *.teomastro
 sources.local.json
 settings.local.json
+/node_modules/

@@ -22,7 +22,9 @@ fn cli(codex: bool) -> Res<PathBuf> {
             }
         }
     }
-    Err(format!("Install {name} and restart teomastro content studio."))
+    Err(format!(
+        "Install {name} and restart teomastro content studio."
+    ))
 }
 // Each CLI can use the plan login already in the user's terminal or API
 // billing. These are separate choices and never switch silently.
@@ -191,7 +193,9 @@ fn detects_subscription_only() {
 }
 #[test]
 fn api_billing_only_when_the_request_uses_it() {
-    assert!(codex_api_login("warning: x\nlogged in using an api key - sk-***"));
+    assert!(codex_api_login(
+        "warning: x\nlogged in using an api key - sk-***"
+    ));
     assert!(codex_api_login("api key configured - sk-***\n"));
     assert!(!codex_api_login("logged in using chatgpt"));
     assert!(!codex_api_login("not logged in"));
@@ -207,7 +211,10 @@ fn api_billing_only_when_the_request_uses_it() {
     assert!(claude_api(&cloud, set));
     assert!(!claude_api(&cloud, unset));
     for method in ["claude.ai", "oauth_token", "none"] {
-        assert!(!claude_api(&json!({"loggedIn":true,"authMethod":method}), set));
+        assert!(!claude_api(
+            &json!({"loggedIn":true,"authMethod":method}),
+            set
+        ));
     }
     let plan = json!({"loggedIn":true,"authMethod":"claude.ai","subscriptionType":"max"});
     assert!(claude_plan(&plan));
@@ -315,7 +322,8 @@ pub fn handle(action: &str, arg: Value) -> Res<Value> {
         if why == "Cancelled." {
             why
         } else {
-            "Assistant stopped. Check login, CLI version, connection, usage limits and API credit.".into()
+            "Assistant stopped. Check login, CLI version, connection, usage limits and API credit."
+                .into()
         }
     })?;
     let data: Value = serde_json::from_slice(&output).map_err(|_| "Invalid assistant response")?;

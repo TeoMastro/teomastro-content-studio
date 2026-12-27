@@ -8,7 +8,17 @@ const qualities = [
 ];
 const defaults = {
   screen: { on: true, display: 0, fps: 60, output: 0, quality: 18 },
-  camera: { on: false, id: "", mode: "", quality: 18, mirror: false, lag: 90, x: 0.76, y: 0.7, w: 0.22 },
+  camera: {
+    on: false,
+    id: "",
+    mode: "",
+    quality: 18,
+    mirror: false,
+    lag: 90,
+    x: 0.76,
+    y: 0.7,
+    w: 0.22,
+  },
   mic: { on: true, id: "", gain: 0, noise: 2, bitrate: 192, delay: 0 },
   hide: true,
 };
@@ -35,12 +45,14 @@ export function buildSetup(choice, devices) {
     devices.displays.find((d) => d.display === choice.screen.display) ??
     devices.displays[0];
   const camera =
-    devices.cameras.find((c) => c.id === choice.camera.id) ?? devices.cameras[0];
+    devices.cameras.find((c) => c.id === choice.camera.id) ??
+    devices.cameras[0];
   const mode =
     camera?.modes.find((m) => modeKey(m) === choice.camera.mode) ??
     camera?.modes.find((m) => m.height === 1080 && m.width > m.height) ??
     camera?.modes[0];
-  const mic = devices.mics.find((m) => m.id === choice.mic.id) ?? devices.mics[0];
+  const mic =
+    devices.mics.find((m) => m.id === choice.mic.id) ?? devices.mics[0];
   const { fps, quality } = choice.screen;
   // Recording larger than the display only costs speed. Export can upscale.
   const output =
@@ -96,13 +108,21 @@ export function resize(box, w, ax, ay, canvasRatio, cameraRatio) {
 export function stamp(date = new Date()) {
   const two = (n) => String(n).padStart(2, "0");
   return (
-    [date.getFullYear(), two(date.getMonth() + 1), two(date.getDate())].join("-") +
+    [date.getFullYear(), two(date.getMonth() + 1), two(date.getDate())].join(
+      "-",
+    ) +
     " " +
     [date.getHours(), date.getMinutes(), date.getSeconds()].map(two).join("-")
   );
 }
 
-export function createRecorder({ invoke, convertFileSrc, notice, onTake, onState }) {
+export function createRecorder({
+  invoke,
+  convertFileSrc,
+  notice,
+  onTake,
+  onState,
+}) {
   const call = (action, arg = null) => invoke("job", { action, arg });
   const choice = restore(localStorage.getItem("recorder"));
   let devices = null,
@@ -147,7 +167,8 @@ export function createRecorder({ invoke, convertFileSrc, notice, onTake, onState
     const ready = !!devices,
       busy = phase !== "idle";
     for (const name of ["screen", "camera", "mic"]) {
-      const list = devices?.[{ screen: "displays", camera: "cameras", mic: "mics" }[name]];
+      const list =
+        devices?.[{ screen: "displays", camera: "cameras", mic: "mics" }[name]];
       $(name + "On").checked = choice[name].on;
       $(name + "On").disabled = busy || !ready || !list.length;
       $(name + "Fields").hidden = !choice[name].on || !list?.length;
@@ -158,7 +179,10 @@ export function createRecorder({ invoke, convertFileSrc, notice, onTake, onState
     $("hideApp").disabled = $("refreshDevices").disabled = busy;
     $("newProject").disabled = $("changeRoot").disabled = busy;
     $("record").disabled =
-      !folder || !ready || phase === "starting" || phase === "stopping" ||
+      !folder ||
+      !ready ||
+      phase === "starting" ||
+      phase === "stopping" ||
       (!setup().screen && !setup().camera);
     $("record").classList.toggle("on", phase === "recording");
     $("record").textContent = {
@@ -177,8 +201,9 @@ export function createRecorder({ invoke, convertFileSrc, notice, onTake, onState
       ]),
       choice.screen.display,
     );
-    const shown =
-      devices.displays[$("screenSource").selectedIndex] ?? { height: 0 };
+    const shown = devices.displays[$("screenSource").selectedIndex] ?? {
+      height: 0,
+    };
     options(
       $("screenOutput"),
       [
@@ -189,9 +214,17 @@ export function createRecorder({ invoke, convertFileSrc, notice, onTake, onState
       ],
       s.screen?.output ?? choice.screen.output,
     );
-    options($("screenFps"), [60, 50, 30, 25, 24].map((n) => [n, n + " fps"]), choice.screen.fps);
+    options(
+      $("screenFps"),
+      [60, 50, 30, 25, 24].map((n) => [n, n + " fps"]),
+      choice.screen.fps,
+    );
     options($("screenQuality"), qualities, choice.screen.quality);
-    options($("cameraSource"), devices.cameras.map((c) => [c.id, c.name]), choice.camera.id);
+    options(
+      $("cameraSource"),
+      devices.cameras.map((c) => [c.id, c.name]),
+      choice.camera.id,
+    );
     const camera = devices.cameras[$("cameraSource").selectedIndex];
     options(
       $("cameraMode"),
@@ -204,12 +237,29 @@ export function createRecorder({ invoke, convertFileSrc, notice, onTake, onState
     options($("cameraQuality"), qualities, choice.camera.quality);
     $("cameraMirror").checked = choice.camera.mirror;
     $("cameraLag").value = choice.camera.lag;
-    options($("micSource"), devices.mics.map((m) => [m.id, m.name]), choice.mic.id);
-    options($("micBitrate"), [128, 192, 256, 320].map((n) => [n, n + " kbps"]), choice.mic.bitrate);
+    options(
+      $("micSource"),
+      devices.mics.map((m) => [m.id, m.name]),
+      choice.mic.id,
+    );
+    options(
+      $("micBitrate"),
+      [128, 192, 256, 320].map((n) => [n, n + " kbps"]),
+      choice.mic.bitrate,
+    );
     $("micGain").value = choice.mic.gain;
-    $("micGainText").textContent = (choice.mic.gain > 0 ? "+" : "") + choice.mic.gain + " dB";
+    $("micGainText").textContent =
+      (choice.mic.gain > 0 ? "+" : "") + choice.mic.gain + " dB";
     $("micDelay").value = choice.mic.delay;
-    options($("micNoise"), [[0, "Off"], [1, "Light"], [2, "Strong"]], choice.mic.noise);
+    options(
+      $("micNoise"),
+      [
+        [0, "Off"],
+        [1, "Light"],
+        [2, "Strong"],
+      ],
+      choice.mic.noise,
+    );
     layout();
   }
   const ratios = () => {
@@ -238,7 +288,9 @@ export function createRecorder({ invoke, convertFileSrc, notice, onTake, onState
     $("cameraShot").style.transform = choice.camera.mirror ? "scaleX(-1)" : "";
     const out = screen
       ? [screen.width, screen.height].map((n) =>
-          screen.output ? Math.round((n * screen.output) / screen.height / 2) * 2 : n,
+          screen.output
+            ? Math.round((n * screen.output) / screen.height / 2) * 2
+            : n,
         )
       : camera && [camera.mode.width, camera.mode.height];
     $("canvasInfo").textContent = out
@@ -257,7 +309,10 @@ export function createRecorder({ invoke, convertFileSrc, notice, onTake, onState
         : "Add a screen or a camera";
   }
   function move(next) {
-    Object.assign(choice.camera, place({ ...choice.camera, ...next }, ...ratios()));
+    Object.assign(
+      choice.camera,
+      place({ ...choice.camera, ...next }, ...ratios()),
+    );
     layout();
   }
   // Grow away from the nearest edges, so a camera in a corner stays there.
@@ -304,11 +359,20 @@ export function createRecorder({ invoke, convertFileSrc, notice, onTake, onState
     save();
   };
   box.onkeydown = (e) => {
-    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    const step = {
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
+    }[e.key];
     if (!step || phase !== "idle") return;
     e.preventDefault();
     if (e.shiftKey) size(choice.camera.w + (step[0] || -step[1]) * 0.01);
-    else move({ x: choice.camera.x + step[0] * 0.01, y: choice.camera.y + step[1] * 0.01 });
+    else
+      move({
+        x: choice.camera.x + step[0] * 0.01,
+        y: choice.camera.y + step[1] * 0.01,
+      });
     save();
   };
   $("cameraSize").oninput = () => size($("cameraSize").value / 100);
@@ -326,30 +390,61 @@ export function createRecorder({ invoke, convertFileSrc, notice, onTake, onState
       choice[name].on = el.checked;
       $(name + "Error").textContent = "";
     });
-  bind("screenSource", "change", (el) => (choice.screen.display = Number(el.value)));
-  bind("screenOutput", "change", (el) => (choice.screen.output = Number(el.value)));
+  bind(
+    "screenSource",
+    "change",
+    (el) => (choice.screen.display = Number(el.value)),
+  );
+  bind(
+    "screenOutput",
+    "change",
+    (el) => (choice.screen.output = Number(el.value)),
+  );
   bind("screenFps", "change", (el) => (choice.screen.fps = Number(el.value)));
-  bind("screenQuality", "change", (el) => (choice.screen.quality = Number(el.value)));
+  bind(
+    "screenQuality",
+    "change",
+    (el) => (choice.screen.quality = Number(el.value)),
+  );
   bind("cameraSource", "change", (el) => {
     choice.camera.id = el.value;
     choice.camera.mode = "";
   });
   bind("cameraMode", "change", (el) => (choice.camera.mode = el.value));
-  bind("cameraQuality", "change", (el) => (choice.camera.quality = Number(el.value)));
+  bind(
+    "cameraQuality",
+    "change",
+    (el) => (choice.camera.quality = Number(el.value)),
+  );
   bind("cameraMirror", "change", (el) => (choice.camera.mirror = el.checked));
-  bind("cameraLag", "change", (el) => (choice.camera.lag = limit(Math.round(el.valueAsNumber) || 0, 0, 1000)));
+  bind(
+    "cameraLag",
+    "change",
+    (el) =>
+      (choice.camera.lag = limit(Math.round(el.valueAsNumber) || 0, 0, 1000)),
+  );
   bind("micSource", "change", (el) => (choice.mic.id = el.value));
   bind("micBitrate", "change", (el) => (choice.mic.bitrate = Number(el.value)));
   bind("micNoise", "change", (el) => (choice.mic.noise = Number(el.value)));
   bind("micGain", "change", (el) => (choice.mic.gain = Number(el.value)));
-  bind("micDelay", "change", (el) => (choice.mic.delay = limit(Math.round(el.valueAsNumber) || 0, -1000, 1000)));
+  bind(
+    "micDelay",
+    "change",
+    (el) =>
+      (choice.mic.delay = limit(
+        Math.round(el.valueAsNumber) || 0,
+        -1000,
+        1000,
+      )),
+  );
   bind("hideApp", "change", (el) => (choice.hide = el.checked));
   $("micGain").oninput = () =>
     ($("micGainText").textContent = $("micGain").value + " dB");
 
   async function look() {
     looking ??= (async () => {
-      $("devicesNote").textContent = "Looking for screens, cameras and microphones…";
+      $("devicesNote").textContent =
+        "Looking for screens, cameras and microphones…";
       try {
         devices = await call("devices");
         hotkey = devices.hotkey;
@@ -394,9 +489,14 @@ export function createRecorder({ invoke, convertFileSrc, notice, onTake, onState
   watch(
     $("screenShot"),
     () => (rolling() ? "recording" : "screen"),
-    () => rolling() ? visible && !document.hidden : live() && choice.screen.on,
+    () =>
+      rolling() ? visible && !document.hidden : live() && choice.screen.on,
   );
-  watch($("cameraShot"), () => "camera", () => live() && choice.camera.on && !rolling());
+  watch(
+    $("cameraShot"),
+    () => "camera",
+    () => live() && choice.camera.on && !rolling(),
+  );
 
   function meter(db) {
     const bar = $("micLevel");
@@ -420,13 +520,16 @@ export function createRecorder({ invoke, convertFileSrc, notice, onTake, onState
         }
         $("elapsed").textContent = clock(millis);
         // The hotkey, or a device failure, can end it without the button.
-        if (ended && (phase === "recording" || phase === "starting")) await stop();
+        if (ended && (phase === "recording" || phase === "starting"))
+          await stop();
       } else {
         meter(state.mic?.level ?? -120);
         for (const name of ["screen", "camera", "mic"])
           $(name + "Error").textContent = state[name]?.ended
             ? "Not available. Another app may be using it. " + state[name].error
-            : devices && !$(name + "On").disabled ? "" : $(name + "Error").textContent;
+            : devices && !$(name + "On").disabled
+              ? ""
+              : $(name + "Error").textContent;
       }
     } catch {
       /* The next poll tries again. */
