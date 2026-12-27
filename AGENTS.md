@@ -14,9 +14,19 @@ Stack: Rust and Tauri 2, plain JavaScript modules, FFmpeg, and Python for speech
 | `src/export.rs` | Export sizes, bitrates and encoder settings |
 | `src/assistant.rs` | Codex and Claude CLIs, copy and paste mode |
 | `speech.py` | Whisper transcription and pause detection |
-| `ui/app.mjs` | Editor, stages, project loading and saving |
+| `ui/app.mjs` | Starts the interface |
+| `ui/state.mjs` | The open project and other state the modules share |
+| `ui/dom.mjs`, `ui/tauri.mjs` | Page helpers, and the bridge to Rust |
+| `ui/jobs.mjs` | Long-running work, with progress and cancel |
+| `ui/stages.mjs` | Switching steps, and starting a project |
+| `ui/project.mjs` | Loading, checking and saving projects |
 | `ui/record.mjs` | Record view |
 | `ui/edit.mjs` | Pure timeline functions, no DOM |
+| `ui/player.mjs`, `ui/timeline.mjs` | Playback, and drawing the timeline |
+| `ui/commands.mjs`, `ui/cuts.mjs` | Edits, undo and shortcuts, and the cut inspector |
+| `ui/cleanup.mjs`, `ui/review.mjs` | Transcription and first cut, and suggestion cards |
+| `ui/assistant.mjs`, `ui/providers.mjs` | Asking an assistant, and the list of assistants |
+| `ui/export.mjs` | Export dialog |
 | `skills/dialogue-editing/` | Instructions the app gives to the editing assistant. Not for coding agents. |
 
 ## Project folders
