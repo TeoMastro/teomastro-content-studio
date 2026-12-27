@@ -1281,8 +1281,8 @@ Error opening input file dummy."#;
                 30,
             )
             .unwrap();
-            let loud = |b: &[u8]| i16::from_le_bytes([b[0], b[1]]).unsigned_abs() > 8000;
-            sound.chunks_exact(2).position(loud).unwrap() as f64 / 48000.
+            let loud = |b: &[u8; 2]| i16::from_le_bytes(*b).unsigned_abs() > 8000;
+            sound.as_chunks::<2>().0.iter().position(loud).unwrap() as f64 / 48000.
         };
         let plain = onset(0);
         for noise in [1, 2] {

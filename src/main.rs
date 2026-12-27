@@ -109,8 +109,10 @@ fn work(action: &str, mut arg: Value) -> Res<Value> {
             Ok(json!(data
                 .chunks(800)
                 .map(|s| s
-                    .chunks_exact(2)
-                    .map(|a| i16::from_le_bytes([a[0], a[1]]).unsigned_abs())
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|a| i16::from_le_bytes(*a).unsigned_abs())
                     .max()
                     .unwrap_or(0))
                 .collect::<Vec<_>>()))
