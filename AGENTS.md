@@ -81,6 +81,8 @@ node tests/ui.cjs
 cargo test records_and_exports -- --ignored --nocapture
 ```
 
+- `cargo test --locked -- --include-ignored` also uses the speech model, the installed assistant CLIs and an NVIDIA card, and makes the real recording.
+- `cargo run --features smoke` opens the real app in a hidden window and writes `.test/report.json`. Rebuild without the feature afterwards.
 - `tests/ui.cjs` needs Playwright, `CHROME` set to a Chrome executable, and `.test/sample.mp4` from `python tests/fixture.py`. It mocks the Rust side, so add new commands to its mock.
 - The last command records the real screen, camera and microphone for a few seconds into `.test/`. Ask the user before running it.
 
@@ -91,4 +93,4 @@ cargo test records_and_exports -- --ignored --nocapture
 - Do not commit recordings, `.teomastro` files, `sources.local.json` or `settings.local.json`.
 - OBS Studio is a good reference for behavior, but it is GPL and this project is MIT. Do not copy its code.
 - Keep the teomastro brand: the name in lowercase, the logo files in `ui/` and `icons/`, and the colors and fonts defined in `:root` in `ui/style.css`. Do not add new brand names or one-off colors.
-- Keep interface text and docs short, in plain words. Update `README.md` when behavior changes.
+- Keep interface text and docs short, in plain words. `README.md` says what the project is and what to expect. Instructions belong in `docs/guide.md`. Update them when behavior changes.
