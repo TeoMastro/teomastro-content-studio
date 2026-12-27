@@ -487,7 +487,7 @@ const assert = require("node:assert/strict");
       ),
     );
     await p.keyboard.press("Space");
-    const file = "dist/Greek-review.splice";
+    const file = "dist/Greek-review.teomastro";
     if (require("node:fs").existsSync(file)) {
       const review = JSON.parse(require("node:fs").readFileSync(file, "utf8"));
       await p.evaluate((project) => {

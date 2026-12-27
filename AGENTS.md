@@ -17,19 +17,19 @@ Stack: Rust and Tauri 2, plain JavaScript modules, FFmpeg, and Python for speech
 | `ui/app.mjs` | Editor, stages, project loading and saving |
 | `ui/record.mjs` | Record view |
 | `ui/edit.mjs` | Pure timeline functions, no DOM |
-| `skills/splice-dialogue/` | Instructions the app gives to the editing assistant. Not for coding agents. |
+| `skills/dialogue-editing/` | Instructions the app gives to the editing assistant. Not for coding agents. |
 
 ## Project folders
 
 ```
 <projects root>/<project name>/
-  project.splice    timeline, transcript, suggestions, undo history (JSON)
-  recordings/       <date time>.mp4, and "<date time> camera.mp4" with the camera alone
-  exports/          finished videos
-  captions/         .sbv files
+  project.teomastro  timeline, transcript, suggestions, undo history (JSON)
+  recordings/        <date time>.mp4, and "<date time> camera.mp4" with the camera alone
+  exports/           finished videos
+  captions/          .sbv files
 ```
 
-- Times in `project.splice` are integer milliseconds. `clips` are `[start, end]` ranges in source time.
+- Times in `project.teomastro` are integer milliseconds. `clips` are `[start, end]` ranges in source time.
 - Never modify or delete anything in `recordings/`.
 - A new step gets its own output folder through `project::output`, which never replaces an existing file.
 - The page may only name folders in `project::trusted`. Project files hold video names and sizes, never paths, because a project may come from someone else.
@@ -72,6 +72,7 @@ cargo test records_and_exports -- --ignored --nocapture
 
 - Media stays on the user's computer. Only transcript text goes to an assistant, and only when the user asks.
 - Never read, store or log API keys. Never switch between plan and API billing.
-- Do not commit recordings, `.splice` files, `sources.local.json` or `settings.local.json`.
+- Do not commit recordings, `.teomastro` files, `sources.local.json` or `settings.local.json`.
 - OBS Studio is a good reference for behavior, but it is GPL and this project is MIT. Do not copy its code.
+- Keep the teomastro brand: the name in lowercase, the logo files in `ui/` and `icons/`, and the colors and fonts defined in `:root` in `ui/style.css`. Do not add new brand names or one-off colors.
 - Keep interface text and docs short, in plain words. Update `README.md` when behavior changes.

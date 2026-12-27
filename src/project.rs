@@ -1,5 +1,5 @@
 //! Project folders. Each one holds a recording and everything made from it:
-//! project.splice, recordings/, exports/ and captions/.
+//! project.teomastro, recordings/, exports/ and captions/.
 use super::*;
 use std::collections::HashSet;
 use tauri::Manager;
@@ -12,7 +12,7 @@ pub const ACTIONS: [&str; 6] = [
     "saveProject",
     "showFolder",
 ];
-const FILE: &str = "project.splice";
+const FILE: &str = "project.teomastro";
 // Folders created or opened by the user in this session. The page can only
 // name one of these, so a downloaded project cannot choose where files go.
 static OPENED: Mutex<Option<HashSet<PathBuf>>> = Mutex::new(None);

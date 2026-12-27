@@ -207,10 +207,10 @@ fn check_logins() {
 fn startup_and_relink() {
     assert_eq!(startup_project(None).unwrap(), Value::Null);
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("my project.SPLICE");
+    let file = dir.path().join("my project.TEOMASTRO");
     fs::write(&file, r#"{"version":1}"#).unwrap();
     assert_eq!(startup_project(Some(file)).unwrap()["version"], 1);
-    let project = PathBuf::from("dist/Web-MCP-tight.splice");
+    let project = PathBuf::from("dist/Web-MCP-tight.teomastro");
     if project.exists() && Path::new("dist/sources.local.json").exists() {
         let p = startup_project(Some(project)).unwrap();
         let paths: Vec<PathBuf> =

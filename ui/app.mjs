@@ -310,7 +310,7 @@ function autosave() {
     notice("Autosave full. Use Save as.", true);
   }
 }
-// Edits in a project folder are written to its project.splice as they happen.
+// Edits in a project folder are written to its project.teomastro as they happen.
 async function saveFolder() {
   try {
     while (unsaved) {

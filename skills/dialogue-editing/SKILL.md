@@ -1,5 +1,5 @@
 ---
-name: splice-dialogue
+name: dialogue-editing
 description: Propose reversible dialogue cuts and restorations for teomastro content studio from timed speech, detected voice boundaries and the user's timeline selection. Use for first-cut analysis and selection chat.
 ---
 

@@ -7,6 +7,6 @@ __pycache__/
 /.venv/
 /gen/
 *.log
-*.splice
+*.teomastro
 sources.local.json
 settings.local.json

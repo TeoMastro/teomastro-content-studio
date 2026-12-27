@@ -137,8 +137,8 @@ fn pick(kind: &str) -> Res<PathBuf> {
             .map_err(err)?);
     }
     let (ext, save) = match kind {
-        "open" => ("splice", false),
-        "save" => ("splice", true),
+        "open" => ("teomastro", false),
+        "save" => ("teomastro", true),
         "export" => ("mp4", true),
         "captions" => ("sbv", true),
         "folder" => ("folder", false),
@@ -187,7 +187,7 @@ fn picked(mut c: Command, kind: &str, ext: &str, also: &str, save: bool) -> Res<
     }
     if s.stdout.is_empty() {
         return Err(match kind {
-            "open" => "Project opening cancelled. Choose a .splice project.",
+            "open" => "Project opening cancelled. Choose a .teomastro project.",
             "folder" => "Folder selection cancelled.",
             "video" => "Video selection cancelled. Choose an original MP4.",
             _ => "Save cancelled.",
@@ -600,7 +600,7 @@ fn startup_project(path: Option<PathBuf>) -> Res<Value> {
     match path {
         Some(p)
             if p.extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("splice")) =>
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("teomastro")) =>
         {
             read_project(&p)
         }

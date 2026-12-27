@@ -220,7 +220,7 @@ fn api_billing_only_when_the_request_uses_it() {
 fn instructions(context: &Value) -> String {
     format!(
         "{}\n\nInput JSON\n{context}",
-        include_str!("../skills/splice-dialogue/SKILL.md")
+        include_str!("../skills/dialogue-editing/SKILL.md")
     )
 }
 // Copy and paste mode. The user carries the text to a chat app and back, so
