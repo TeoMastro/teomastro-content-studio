@@ -8,6 +8,14 @@ import { current, state, total } from "./state.mjs";
 
 let anchor;
 
+// The canvas uses the palette in style.css.
+const palette = getComputedStyle(document.documentElement);
+const colors = Object.fromEntries(
+  ["accent", "base", "gold", "muted", "navy", "periwinkle", "rose", "tint"].map(
+    (name) => [name, palette.getPropertyValue("--" + name).trim()],
+  ),
+);
+
 export function update() {
   $("time").textContent = fmt(state.playhead);
   $("total").textContent = "/ " + fmt(total());
@@ -53,7 +61,7 @@ export function draw() {
   const g = canvas.getContext("2d"),
     n = total();
   g.setTransform(ratio, 0, 0, ratio, -left * ratio, 0);
-  g.fillStyle = "#4f5264";
+  g.fillStyle = colors.muted;
   g.font = "11px Consolas, monospace";
   for (let x = Math.floor(left / 100) * 100; x < Math.min(w, right); x += 100) {
     g.fillText(fmt((n * x) / w).slice(0, n / w < 10 ? -1 : -4), x + 6, 16);
@@ -68,9 +76,9 @@ export function draw() {
       width = ((b - a) * w) / n;
     offset += b - a;
     if (x + width < left || x > right) continue;
-    g.fillStyle = "#d3e0f8";
+    g.fillStyle = colors.tint;
     g.fillRect(x, 32, width - 1, h - 52);
-    g.fillStyle = "#98b9f2";
+    g.fillStyle = colors.periwinkle;
     g.fillRect(x, 32, width - 1, 3);
     const first = Math.max(0, Math.floor((left - x) / 3) * 3);
     for (let i = first; i < Math.min(width, right - x); i += 3) {
@@ -80,27 +88,27 @@ export function draw() {
         p = state.wave[k] || 0,
         peak = p + ((state.wave[k + 1] ?? p) - p) * (at - k);
       const size = Math.max(1, Math.sqrt(peak / 32768) * (h - 60));
-      g.fillStyle = "#3a66c4";
+      g.fillStyle = colors.accent;
       g.fillRect(x + i, (h + 12 - size) / 2, 2, size);
     }
-    g.fillStyle = "#eef0e7";
+    g.fillStyle = colors.base;
     g.fillRect(x, 31, 2, h - 50);
   }
   if (markers) {
     for (const edge of state.cuts) {
       const x = Math.min(w - 2, (edge.at * w) / n);
-      g.fillStyle = "#a8660f";
+      g.fillStyle = colors.gold;
       g.fillRect(x, h - 14, 2, 9);
     }
     if (state.inspected >= 0) {
       const x = (state.cuts[state.inspected].at * w) / n;
-      g.fillStyle = "#e39a2d";
+      g.fillStyle = colors.rose;
       g.fillRect(Math.min(w - 6, Math.max(0, x - 3)), h - 17, 6, 15);
     }
   }
   if (!state.draft)
     for (const e of state.proposals) {
-      g.fillStyle = "#1c1f33";
+      g.fillStyle = colors.navy;
       g.fillRect(
         (e.start * w) / n,
         26,
