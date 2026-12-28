@@ -11,6 +11,8 @@
 //! Timing: DirectShow stamps the camera and microphone with timeGetTime. The
 //! grabber stamps the screen with the wall clock. Both are shifted to the same
 //! zero point, which lies slightly in the future so devices can start up.
+//! Camera frames are stamped on arrival, because a camera's own stamps can run
+//! at the wrong speed and drift away from the voice. See `camera_clock`.
 use crate::{
     export,
     media::probe,
@@ -174,7 +176,20 @@ fn camera_input(c: &mut Command, camera: &Camera) {
     c.args([if m.codec { "-vcodec" } else { "-pixel_format" }, &m.format]);
     c.args(["-video_size", &format!("{}x{}", m.width, m.height)]);
     c.args(["-framerate", &m.fps.to_string()]);
+    c.args(["-use_video_device_timestamps", "0"]);
     c.arg("-i").arg(format!("video={}", camera.device));
+}
+/// Recording time for each camera frame, for `setpts`. Arrival times keep the
+/// right speed but jitter by some milliseconds, which would drop and repeat
+/// frames. So each frame is expected one interval after the last, and moved a
+/// little towards its arrival. If they differ by over half an interval, as
+/// after a lost frame or at a lower frame rate, the arrival time counts.
+fn camera_clock(shift: f64, fps: u32) -> String {
+    let step = 1. / fps as f64;
+    format!(
+        "st(1,PTS*TB-({shift:.6}));st(2,ld(1)-ld(0)-{step:.9});st(0,if(eq(N,0),ld(1),if(lt(abs(ld(2)),{:.9}),ld(1)-0.98*ld(2),max(ld(1),ld(0)+0.001))));ld(0)/TB",
+        step / 2.
+    )
 }
 fn mic_input(c: &mut Command, mic: &Mic) {
     c.args([
@@ -366,8 +381,8 @@ fn compositor(
         input += 1;
         camera_input(&mut c, camera);
         graph += &format!(
-            "[{input}:v]setpts='PTS-({:.6})/TB',trim=start=0,fps={}:start_time=0,{}scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,{COLOR}",
-            zero.device + camera.lag as f64 / 1000.,
+            "[{input}:v]setpts='{}',trim=start=0,fps={}:start_time=0,{}scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,{COLOR}",
+            camera_clock(zero.device + camera.lag as f64 / 1000., camera.mode.fps),
             camera.mode.fps,
             if camera.mirror { "hflip," } else { "" }
         );
@@ -1252,6 +1267,47 @@ Error opening input file dummy."#;
                     start.parse::<f64>().unwrap().abs() < 0.001,
                     "starts at {start}"
                 );
+            }
+        }
+    }
+    /// Frames that arrive unevenly must neither drift nor be dropped.
+    #[test]
+    fn camera_follows_real_time() {
+        // The camera sends slightly fewer frames than it claims, with up to
+        // 8 ms of jitter, and a second mode at half the rate.
+        for (rate, limit) in [(29.9677, 0.004), (15., 0.009)] {
+            let arrival = format!("(1000+N/{rate}+0.008*(2*random(0)-1))/TB");
+            let out = run(
+                cmd("ffmpeg")
+                    .args(["-v", "error", "-f", "lavfi", "-i"])
+                    .arg("color=size=16x16:rate=30:duration=300")
+                    .arg("-vf")
+                    .arg(format!(
+                        "settb=1/10000000,setpts='{arrival}',setpts='{}'",
+                        camera_clock(1000., 30)
+                    ))
+                    .args(["-fps_mode", "passthrough", "-enc_time_base", "1:1000000"])
+                    .args(["-c:v", "rawvideo", "-f", "framecrc", "-"]),
+                "",
+                60,
+            )
+            .unwrap();
+            let times: Vec<f64> = String::from_utf8(out)
+                .unwrap()
+                .lines()
+                .filter(|l| !l.starts_with('#'))
+                .map(|l| l.split(',').nth(2).unwrap().trim().parse::<f64>().unwrap() / 1e6)
+                .collect();
+            assert_eq!(times.len(), 9000);
+            for (n, time) in times.iter().enumerate().skip(100) {
+                let off = time - n as f64 / rate;
+                assert!(off.abs() < limit, "frame {n} at {rate} fps is {off} off");
+            }
+            if rate > 20. {
+                // Two frames in one 30 fps slot means that one is dropped.
+                let slots: Vec<i64> = times.iter().map(|t| (t * 30.).round() as i64).collect();
+                let dropped = slots[100..].windows(2).filter(|w| w[0] == w[1]).count();
+                assert!(dropped < 20, "{dropped} frames dropped");
             }
         }
     }

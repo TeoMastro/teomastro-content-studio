@@ -62,6 +62,7 @@ Read the comment at the top of `src/record.rs` before changing it. These were me
 
 - The screen grabber is its own process. In one process, FFmpeg pauses it while it waits for other inputs, and a 60 fps capture fell to about 17 fps.
 - DirectShow timestamps follow `timeGetTime`, not the performance counter. Using arrival time instead put silent gaps in the audio.
+- Camera frames do use arrival time, smoothed by `camera_clock`. The stamps of an Insta360 Link 2C ran 0.09% slow, which put the voice 0.45 s behind the lips after ten minutes. Unsmoothed arrival times drop and repeat frames.
 - Recordings use no B-frames. The hybrid MP4 cannot offset their delay, which put the picture 50 to 100 ms behind the sound.
 - FFmpeg's `afftdn` delays sound by 25 ms without reporting it. `NOISE_DELAY` corrects this. Measure again if you change the filter. It also only removes noise near the level in `nf`, so that value is learned from the preview. RNNoise (`arnndn`) was tried on a real recording and removed less noise from this quiet signal.
 - Stop the compositor first and let the grabber run until it ends. The other way round, the last half second drops to the camera's frame rate.
